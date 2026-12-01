@@ -4,8 +4,8 @@ import { revalidatePath } from 'next/cache';
 import { requireOwner } from '@/lib/admin-auth';
 import { createAdminClient } from '@/lib/supabase/admin';
 
-type Role = 'owner' | 'hr_manager';
-const asRole = (v: unknown): Role => (String(v) === 'owner' ? 'owner' : 'hr_manager');
+import { asRole, roleLabel, type Role } from '@/lib/roles';
+import { locations } from '@/lib/site-data';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function logAudit(admin: any, actor: { id: string; email?: string }, action: string, entityId: string, metadata: Record<string, unknown>) {
@@ -65,7 +65,7 @@ export async function inviteUser(_prev: InviteState, formData: FormData): Promis
 
   return {
     ok: true,
-    message: `${email} is set up as ${role === 'owner' ? 'Admin' : 'HR Manager'}. Invites don't send an email, so send them the welcome message below.`,
+    message: `${email} is set up as ${roleLabel(role)}. Invites don't send an email, so send them the welcome message below.`,
     invited: { email, fullName: full_name, role, senderName: actorProfile.full_name ?? null },
   };
 }
@@ -85,5 +85,16 @@ export async function setUserRole(userId: string, role: string) {
   const admin = createAdminClient();
   await admin.from('profiles').update({ role: asRole(role) }).eq('id', userId);
   await logAudit(admin, actor, 'set_role', userId, { role: asRole(role) });
+  revalidatePath('/admin/team');
+}
+
+/** Which stores a catering manager covers (empty = all). Their board opens
+ *  filtered to these stores. */
+export async function setCateringLocations(userId: string, slugs: string[]) {
+  const { user: actor } = await requireOwner();
+  const valid = slugs.filter((s) => locations.some((l) => l.id === s));
+  const admin = createAdminClient();
+  await admin.from('profiles').update({ catering_locations: valid }).eq('id', userId);
+  await logAudit(admin, actor, 'set_catering_locations', userId, { locations: valid });
   revalidatePath('/admin/team');
 }

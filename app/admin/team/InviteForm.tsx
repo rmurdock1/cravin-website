@@ -22,6 +22,7 @@ export function InviteForm() {
           Role
           <select name="role" defaultValue="hr_manager">
             <option value="hr_manager">HR Manager</option>
+            <option value="catering_manager">Catering Manager</option>
             <option value="owner">Admin (full access)</option>
           </select>
         </label>

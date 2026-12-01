@@ -1,0 +1,140 @@
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { requireCateringStaff } from '@/lib/admin-auth';
+import { AdminBreadcrumb } from '@/components/admin/AdminBreadcrumb';
+import {
+  STAGES,
+  formatCents,
+  formatDateTime,
+  formatEventDate,
+  labelOf,
+  leadValueCents,
+  locationLabel,
+  type Stage,
+} from '@/lib/catering';
+import { CustomerForm } from '../../LeadControls';
+
+export const dynamic = 'force-dynamic';
+
+interface CustomerLead {
+  id: string;
+  stage: Stage;
+  location: string | null;
+  event_date: string | null;
+  guest_count: number | null;
+  cart_total_cents: number | null;
+  quoted_cents: number | null;
+  final_cents: number | null;
+  created_at: string;
+}
+
+export default async function CustomerPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const { supabase } = await requireCateringStaff();
+
+  const [{ data: customer }, { data: leadRows }, { data: stats }] = await Promise.all([
+    supabase.from('catering_customers').select('*').eq('id', id).single(),
+    supabase
+      .from('catering_leads')
+      .select('id, stage, location, event_date, guest_count, cart_total_cents, quoted_cents, final_cents, created_at')
+      .eq('customer_id', id)
+      .order('created_at', { ascending: false }),
+    supabase.from('catering_customer_stats').select('*').eq('customer_id', id).maybeSingle(),
+  ]);
+  if (!customer) notFound();
+  const leads = (leadRows ?? []) as CustomerLead[];
+  const phoneHref = customer.phone?.replace(/[^\d+]/g, '');
+
+  return (
+    <main className="admin-wrap catering-wrap">
+      <AdminBreadcrumb
+        trail={[
+          { label: 'Admin', href: '/admin' },
+          { label: 'Catering', href: '/admin/catering' },
+          { label: 'Customers', href: '/admin/catering/customers' },
+          { label: customer.full_name },
+        ]}
+      />
+      <Link href="/admin/catering/customers" className="admin-back-link">
+        ← Back to customers
+      </Link>
+      <div className="admin-page-head">
+        <div>
+          <h1>{customer.full_name}</h1>
+          <p className="admin-hint">
+            {customer.company ? `${customer.company} · ` : ''}Customer since {formatDateTime(customer.created_at)}
+            {customer.marketing_opt_in ? ' · Opted in to specials' : ''}
+          </p>
+        </div>
+      </div>
+
+      <div className="catering-contact">
+        {customer.phone && (
+          <a className="btn btn-outline" href={`tel:${phoneHref}`}>
+            Call
+          </a>
+        )}
+        {customer.phone && (
+          <a className="btn btn-outline" href={`sms:${phoneHref}`}>
+            Text
+          </a>
+        )}
+        {customer.email && (
+          <a className="btn btn-outline" href={`mailto:${customer.email}`}>
+            Email
+          </a>
+        )}
+      </div>
+
+      <div className="admin-stat-row catering-stats">
+        <div className="admin-stat">
+          <span className="admin-stat-num">{stats?.lead_count ?? leads.length}</span>
+          <span className="admin-stat-label">Requests</span>
+        </div>
+        <div className="admin-stat">
+          <span className="admin-stat-num">{stats?.won_count ?? 0}</span>
+          <span className="admin-stat-label">Booked</span>
+        </div>
+        <div className="admin-stat admin-stat-accent">
+          <span className="admin-stat-num">{formatCents(stats?.lifetime_booked_cents ?? 0) || '$0'}</span>
+          <span className="admin-stat-label">Lifetime booked</span>
+        </div>
+      </div>
+
+      <section className="admin-applicant-block">
+        <h2>Requests</h2>
+        {leads.length === 0 ? (
+          <p className="admin-hint">No requests yet.</p>
+        ) : (
+          <div className="admin-list">
+            {leads.map((l) => {
+              const value = leadValueCents(l);
+              return (
+                <Link key={l.id} href={`/admin/catering/${l.id}`} className="admin-list-row admin-list-link catering-row">
+                  <div className="admin-list-main">
+                    <div className="admin-list-title">
+                      <span className={`catering-stage-pill stage-${l.stage}`}>{labelOf(STAGES, l.stage)}</span>
+                      {formatEventDate(l.event_date)}
+                    </div>
+                    <div className="admin-list-meta">
+                      {locationLabel(l.location)}
+                      {l.guest_count ? ` · ${l.guest_count} guests` : ''} · Received {formatDateTime(l.created_at)}
+                    </div>
+                  </div>
+                  <div className="catering-row-value">
+                    {value ? <strong>{formatCents(value.cents)}</strong> : <span>No price yet</span>}
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      <section className="admin-applicant-block">
+        <h2>Contact details and notes</h2>
+        <CustomerForm customer={customer} />
+      </section>
+    </main>
+  );
+}

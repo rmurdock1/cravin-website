@@ -2,6 +2,8 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { SignOutButton } from '@/components/admin/SignOutButton';
+import { canUseCatering, canUseHr, roleLabel } from '@/lib/roles';
+import { countNeedsReply } from '@/lib/catering-server';
 
 export default async function AdminHome() {
   const supabase = await createClient();
@@ -27,7 +29,7 @@ export default async function AdminHome() {
           <p>
             You&apos;re signed in as <strong>{user.email}</strong>, but your account
             isn&apos;t active yet. An owner needs to grant you access before you can
-            manage HR.
+            use the admin.
           </p>
           <SignOutButton />
         </div>
@@ -35,12 +37,21 @@ export default async function AdminHome() {
     );
   }
 
-  // Applications HR hasn't opened yet. A failed query just means no badge.
-  const { count: newApplicants } = await supabase
-    .from('job_applications')
-    .select('id', { count: 'exact', head: true })
-    .is('viewed_at', null)
-    .is('staff_id', null);
+  const hr = canUseHr(profile.role);
+  const catering = canUseCatering(profile.role);
+
+  // Badge counts. A failed query just means no badge.
+  const [applicantsRes, needsReply] = await Promise.all([
+    hr
+      ? supabase
+          .from('job_applications')
+          .select('id', { count: 'exact', head: true })
+          .is('viewed_at', null)
+          .is('staff_id', null)
+      : Promise.resolve({ count: 0 }),
+    catering ? countNeedsReply(supabase).catch(() => 0) : Promise.resolve(0),
+  ]);
+  const newApplicants = applicantsRes.count;
 
   return (
     <main className="admin-wrap">
@@ -49,7 +60,7 @@ export default async function AdminHome() {
           <h1>Cravin Admin</h1>
           <p className="admin-user">
             {profile.full_name || user.email} ·{' '}
-            <span className="admin-role">{profile.role === 'owner' ? 'Admin' : 'HR Manager'}</span>
+            <span className="admin-role">{roleLabel(profile.role)}</span>
           </p>
         </div>
         {/* Help lives in the header, apart from the section cards, so it reads as a guide rather than a dashboard area. */}
@@ -67,21 +78,34 @@ export default async function AdminHome() {
       </header>
 
       <div className="admin-cards">
-        <Link href="/admin/postings" className="admin-card admin-card-link">
-          <h2>Job Postings →</h2>
-          <p>Create and manage location-specific openings that publish straight to the public careers page.</p>
-        </Link>
-        <Link href="/admin/applicants" className="admin-card admin-card-link">
-          <h2>
-            Applicants →
-            {newApplicants ? <span className="admin-card-count">{newApplicants} new</span> : null}
-          </h2>
-          <p>Everyone who applies on the careers page. Read resumes, keep notes, and hire straight into Staff.</p>
-        </Link>
-        <Link href="/admin/staff" className="admin-card admin-card-link">
-          <h2>Staff →</h2>
-          <p>Team profiles and secure documents — I-9s, offer letters and certifications in private storage.</p>
-        </Link>
+        {catering && (
+          <Link href="/admin/catering" className="admin-card admin-card-link">
+            <h2>
+              Catering →
+              {needsReply ? <span className="admin-card-count urgent">{needsReply} need a reply</span> : null}
+            </h2>
+            <p>Every catering request from the website, by stage. Reply, quote, confirm and track booked revenue.</p>
+          </Link>
+        )}
+        {hr && (
+          <>
+            <Link href="/admin/postings" className="admin-card admin-card-link">
+              <h2>Job Postings →</h2>
+              <p>Create and manage location-specific openings that publish straight to the public careers page.</p>
+            </Link>
+            <Link href="/admin/applicants" className="admin-card admin-card-link">
+              <h2>
+                Applicants →
+                {newApplicants ? <span className="admin-card-count">{newApplicants} new</span> : null}
+              </h2>
+              <p>Everyone who applies on the careers page. Read resumes, keep notes, and hire straight into Staff.</p>
+            </Link>
+            <Link href="/admin/staff" className="admin-card admin-card-link">
+              <h2>Staff →</h2>
+              <p>Team profiles and secure documents — I-9s, offer letters and certifications in private storage.</p>
+            </Link>
+          </>
+        )}
         {profile.role === 'owner' && (
           <Link href="/admin/team" className="admin-card admin-card-link">
             <h2>Team Access →</h2>

@@ -125,9 +125,17 @@ export function computeCateringLeadValue(
 const UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'];
 const UTM_STORE_KEY = 'firstTouchUtms';
 
+// The session's landing path (no query string, so nothing a visitor typed can
+// ride along). Kept apart from the UTM stash so GA4 params stay unchanged; it is
+// only sent with catering leads to our own endpoint.
+const LANDING_STORE_KEY = 'firstTouchLanding';
+
 export function captureFirstTouchUtms(): void {
   if (typeof window === 'undefined') return;
   try {
+    if (!sessionStorage.getItem(LANDING_STORE_KEY)) {
+      sessionStorage.setItem(LANDING_STORE_KEY, window.location.pathname.slice(0, 200));
+    }
     if (sessionStorage.getItem(UTM_STORE_KEY)) return; // first touch only
     const sp = new URLSearchParams(window.location.search);
     const utms: Record<string, string> = {};
@@ -150,6 +158,18 @@ export function getFirstTouchUtms(): Record<string, string> {
   } catch {
     return {};
   }
+}
+
+/** First-touch UTMs plus landing path, stored on catering leads (never sent to GA4). */
+export function getLeadAttribution(): Record<string, string> {
+  const out = { ...getFirstTouchUtms() };
+  try {
+    const landing = sessionStorage.getItem(LANDING_STORE_KEY);
+    if (landing) out.landing_page = landing;
+  } catch {
+    /* sessionStorage unavailable */
+  }
+  return out;
 }
 
 // sessionStorage key for the submit -> /success conversion relay.

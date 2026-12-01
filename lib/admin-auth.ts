@@ -1,10 +1,11 @@
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
+import { canUseCatering, canUseHr } from '@/lib/roles';
 
-/** Guard for admin pages: requires a signed-in, ACTIVE profile. Inactive or
- *  missing profiles are sent to /admin (which shows the "pending" screen);
- *  unauthenticated users go to the login. Returns the client + user + profile. */
-export async function requireActiveStaff() {
+/** Guard for any admin page: requires a signed-in, ACTIVE profile of any role.
+ *  Inactive or missing profiles are sent to /admin (which shows the "pending"
+ *  screen); unauthenticated users go to the login. */
+export async function requireStaff() {
   const supabase = await createClient();
   const {
     data: { user },
@@ -22,9 +23,24 @@ export async function requireActiveStaff() {
   return { supabase, user, profile };
 }
 
+/** Guard for HR pages (postings, applicants, staff): owner or HR manager.
+ *  Catering managers are sent back to /admin. RLS enforces the same split. */
+export async function requireActiveStaff() {
+  const ctx = await requireStaff();
+  if (!canUseHr(ctx.profile.role)) redirect('/admin');
+  return ctx;
+}
+
+/** Guard for catering pages: owner or catering manager. */
+export async function requireCateringStaff() {
+  const ctx = await requireStaff();
+  if (!canUseCatering(ctx.profile.role)) redirect('/admin');
+  return ctx;
+}
+
 /** Guard for owner-only pages (team access). Non-owners are sent to /admin. */
 export async function requireOwner() {
-  const { supabase, user, profile } = await requireActiveStaff();
-  if (profile.role !== 'owner') redirect('/admin');
-  return { supabase, user, profile };
+  const ctx = await requireStaff();
+  if (ctx.profile.role !== 'owner') redirect('/admin');
+  return ctx;
 }

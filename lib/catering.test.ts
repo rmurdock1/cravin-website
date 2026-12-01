@@ -1,0 +1,40 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DEFAULT_SETTINGS, leadBadges, leadValueCents, locationLabel, locationSlug, needsReply } from '@/lib/catering';
+
+const et = (local: string) => new Date(`${local}-05:00`);
+
+test('form location values map to slugs', () => {
+  assert.equal(locationSlug('White Plains'), 'white-plains');
+  assert.equal(locationSlug('ossining'), 'ossining');
+  assert.equal(locationSlug(''), null);
+  assert.equal(locationSlug('Bronx'), null);
+  assert.equal(locationLabel(null), 'No location chosen');
+});
+
+test('lead value prefers final, then quote, then cart', () => {
+  assert.deepEqual(leadValueCents({ final_cents: 500, quoted_cents: 400, cart_total_cents: 300 }), { cents: 500, basis: 'final' });
+  assert.deepEqual(leadValueCents({ final_cents: null, quoted_cents: 0, cart_total_cents: 300 }), { cents: 0, basis: 'quote' });
+  assert.deepEqual(leadValueCents({ final_cents: null, quoted_cents: null, cart_total_cents: 300 }), { cents: 300, basis: 'cart' });
+  assert.equal(leadValueCents({ final_cents: null, quoted_cents: null, cart_total_cents: null }), null);
+});
+
+test('needs reply counts business hours, not clock hours', () => {
+  const lead = { stage: 'new' as const, location: 'ossining', event_date: null, created_at: et('2026-11-28T20:00:00').toISOString() };
+  // Sat 8 pm -> Mon 10 am is only 3 business hours.
+  assert.equal(needsReply(lead, et('2026-11-30T10:00:00'), DEFAULT_SETTINGS, []), false);
+  assert.equal(needsReply(lead, et('2026-11-30T11:00:00'), DEFAULT_SETTINGS, []), true);
+  assert.equal(needsReply({ ...lead, stage: 'contacted' }, et('2026-12-05T11:00:00'), DEFAULT_SETTINGS, []), false);
+});
+
+test('badges: closed day, event soon, and mark completed', () => {
+  const now = et('2026-11-30T09:00:00');
+  const base = { stage: 'contacted' as const, location: 'ossining', created_at: now.toISOString() };
+  const sunday = leadBadges({ ...base, event_date: '2026-12-06' }, now, DEFAULT_SETTINGS, []).map((b) => b.kind);
+  assert.deepEqual(sunday, ['closed-day']);
+  const tomorrow = leadBadges({ ...base, event_date: '2026-12-01' }, now, DEFAULT_SETTINGS, []).map((b) => b.kind);
+  assert.deepEqual(tomorrow, ['event-soon']);
+  const past = leadBadges({ ...base, stage: 'confirmed', event_date: '2026-11-28' }, now, DEFAULT_SETTINGS, []).map((b) => b.kind);
+  assert.deepEqual(past, ['mark-completed']);
+  assert.deepEqual(leadBadges({ ...base, stage: 'lost', event_date: '2026-12-01' }, now, DEFAULT_SETTINGS, []), []);
+});

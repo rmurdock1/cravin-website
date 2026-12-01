@@ -1,7 +1,9 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { setUserActive, setUserRole } from './actions';
+import { setCateringLocations, setUserActive, setUserRole } from './actions';
+import { ROLES, roleLabel } from '@/lib/roles';
+import { locations } from '@/lib/site-data';
 import { WelcomeMessage } from './WelcomeMessage';
 
 interface Person {
@@ -10,6 +12,7 @@ interface Person {
   full_name: string | null;
   role: string;
   is_active: boolean;
+  catering_locations?: string[] | null;
 }
 
 export function UserRow({
@@ -25,7 +28,7 @@ export function UserRow({
   // The welcome message stays reachable here, not just right after inviting.
   const [showWelcome, setShowWelcome] = useState(false);
   const isSelf = person.id === selfId;
-  const roleLabel = person.role === 'owner' ? 'Admin' : 'HR Manager';
+  const label = roleLabel(person.role);
 
   return (
     <div className="admin-team-person">
@@ -44,7 +47,7 @@ export function UserRow({
         </div>
         <div className="admin-list-actions">
           {isSelf ? (
-            <span className="admin-role-static">{roleLabel}</span>
+            <span className="admin-role-static">{label}</span>
           ) : (
             <>
               <button
@@ -62,8 +65,9 @@ export function UserRow({
                 onChange={(e) => startTransition(() => setUserRole(person.id, e.target.value))}
                 aria-label="Role"
               >
-                <option value="hr_manager">HR Manager</option>
-                <option value="owner">Admin</option>
+                {ROLES.map((r) => (
+                  <option key={r.value} value={r.value}>{r.label}</option>
+                ))}
               </select>
               <button
                 className={`admin-mini ${person.is_active ? 'danger' : ''}`}
@@ -76,6 +80,29 @@ export function UserRow({
           )}
         </div>
       </div>
+      {person.role === 'catering_manager' && !isSelf && (
+        <fieldset className="admin-catering-scope" disabled={pending}>
+          <legend>Catering stores (none ticked = all)</legend>
+          {locations.map((loc) => {
+            const current = person.catering_locations ?? [];
+            return (
+              <label key={loc.id} className="admin-checkbox">
+                <input
+                  type="checkbox"
+                  defaultChecked={current.includes(loc.id)}
+                  onChange={(e) => {
+                    const next = e.target.checked
+                      ? [...current.filter((c) => c !== loc.id), loc.id]
+                      : current.filter((c) => c !== loc.id);
+                    startTransition(() => setCateringLocations(person.id, next));
+                  }}
+                />
+                {loc.shortName}
+              </label>
+            );
+          })}
+        </fieldset>
+      )}
       {showWelcome && (
         <WelcomeMessage
           email={person.email}
