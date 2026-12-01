@@ -37,8 +37,13 @@ export async function middleware(request: NextRequest) {
   // /auth/callback (e.g. Supabase fell back to a Site URL pointing at /admin/login),
   // forward it to the callback so the session is actually exchanged. Only works
   // when the host is correct — a wrong Site URL host must be fixed in Supabase.
+  // Only when signed out: after a successful sign-in Netlify can carry the
+  // callback's query string (?code=...&next=...) onto its redirect to /admin.
+  // Forwarding that spent code again made the callback redirect back here with
+  // the same query, an endless loop (ERR_TOO_MANY_REDIRECTS). Signed in, the
+  // code is stale and harmless, so the page just loads.
   const code = request.nextUrl.searchParams.get('code');
-  if (code) {
+  if (code && !user) {
     const url = request.nextUrl.clone();
     url.pathname = '/auth/callback';
     url.search = '';

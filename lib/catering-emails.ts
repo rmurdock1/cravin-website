@@ -171,14 +171,24 @@ function linkify(html: string): string {
     .replace(/\((\d{3})\) (\d{3})-(\d{4})/g, `<a href="tel:+1$1$2$3" style="color:${C.green};text-decoration:none;font-weight:bold">($1) $2-$3</a>`);
 }
 
-/** Where to find us, for the customer footer. */
+/** Google Maps search for the restaurant by name and address, so our Google profile comes up (not just the street address). */
+export function mapsUrl(l: (typeof locations)[number]): string {
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${brand.name} ${l.fullAddress}`)}`;
+}
+
+/**
+ * Where to find us, for the customer footer. Each store name and address is our
+ * own link to Google Maps: left as plain text, Gmail links some addresses itself
+ * (to the bare street address) and not others.
+ */
 function locationsFooter(): { text: string; html: string } {
   const text = locations.map((l) => `${l.shortName}: ${l.fullAddress}, ${l.phoneFormatted}`).join('\n');
   const cells = locations
     .map(
       (l) =>
         `<td valign="top" width="33%" style="padding:0 6px;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;color:${C.muted}">` +
-        `<strong style="color:${C.text}">${escapeHtml(l.shortName)}</strong><br>${escapeHtml(l.address)}<br>` +
+        `<a href="${mapsUrl(l)}" style="color:${C.muted};text-decoration:none"><strong style="color:${C.text}">${escapeHtml(l.shortName)}</strong><br>` +
+        `<span style="color:${C.muted};text-decoration:underline">${escapeHtml(l.address)}</span></a><br>` +
         `<a href="tel:${l.phone}" style="color:${C.green};text-decoration:none">${escapeHtml(l.phoneFormatted)}</a></td>`
     )
     .join('');
@@ -202,7 +212,7 @@ function render(paragraphs: (string | string[])[], audience: 'customer' | 'staff
     .map((p) =>
       Array.isArray(p)
         ? `<ul style="padding-left:20px;margin:0 0 16px">${p.map((l) => `<li style="margin:0 0 4px">${linkify(escapeHtml(l))}</li>`).join('')}</ul>`
-        : `<p style="margin:0 0 16px">${linkify(escapeHtml(p))}</p>`
+        : `<p style="margin:0 0 16px">${linkify(escapeHtml(p)).replace(/\n/g, '<br>')}</p>`
     )
     .join('');
 
@@ -245,7 +255,7 @@ export function buildAutoReply(
   const replyBy = formatDayLong(nextBusinessDay(lead.location, now, closures));
   const isClosedNow = closedNow(lead.location, now, closures);
   const summary = summaryLines(lead);
-  const sign = 'The Cravin Family';
+  const sign = 'Looking forward to serving you,\nThe Cravin Family';
 
   if (variant === 'closed_date' && lead.event_date && date) {
     const closure = closureOn(lead.location, lead.event_date, closures);
