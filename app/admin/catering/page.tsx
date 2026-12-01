@@ -93,7 +93,7 @@ export default async function CateringBoardPage({ searchParams }: { searchParams
     (l) => (l.stage === 'confirmed' || l.stage === 'quoted') && l.event_date && l.event_date >= today && l.event_date <= twoWeeks
   ).length;
 
-  const filtered = Boolean(sp.stage || sp.from || sp.to || sp.needs || sp.location);
+  const filtered = Boolean(sp.stage || sp.from || sp.to || sp.needs || (sp.location && sp.location !== 'all'));
 
   return (
     <main className="admin-wrap catering-wrap">
@@ -128,7 +128,7 @@ export default async function CateringBoardPage({ searchParams }: { searchParams
         </div>
       </div>
 
-      <nav className="catering-stage-chips" aria-label="Leads by stage">
+      <div className="catering-stage-chips" role="navigation" aria-label="Leads by stage">
         {STAGES.filter((s) => s.value !== 'spam').map((s) => {
           const n = stageCounts.get(s.value) ?? 0;
           return (
@@ -140,7 +140,7 @@ export default async function CateringBoardPage({ searchParams }: { searchParams
         <Link href="/admin/catering?stage=spam&location=all" className={`catering-stage-chip${spamCount ? '' : ' is-empty'}`}>
           Spam <strong>{spamCount ?? 0}</strong>
         </Link>
-      </nav>
+      </div>
 
       <form className="catering-filters" method="get">
         <label>
