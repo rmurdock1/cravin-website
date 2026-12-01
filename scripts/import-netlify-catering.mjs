@@ -10,7 +10,9 @@
 // Safe to re-run: submissions already imported are skipped (netlify_submission_id
 // is unique), and so is any submission that also reached Supabase directly (same
 // email within 10 minutes), since once deployed the forms post to both. Test
-// entries (name starting with "TEST-") are skipped.
+// entries (name starting with "TEST-") are skipped, and so is any exact name
+// given with --skip-name (repeatable), for older tests that used other names:
+//   node --env-file=.env.local scripts/import-netlify-catering.mjs --skip-name "Test" --skip-name "Rashard"
 //
 // Imported carts keep the prices the customer saw at the time (parsed from the
 // Netlify text), not today's prices.
@@ -22,6 +24,9 @@ const FORMS = { 'catering-order': 'web_build_order', 'catering-inquiry': 'web_qu
 const LOCATIONS = { ossining: 'ossining', 'white plains': 'white-plains', 'mount vernon': 'mount-vernon' };
 const EVENT_TYPES = ['corporate', 'wedding', 'birthday', 'memorial', 'holiday', 'other'];
 const DRY_RUN = process.argv.includes('--dry-run');
+const SKIP_NAMES = new Set(
+  process.argv.flatMap((a, i, all) => (a === '--skip-name' && all[i + 1] ? [all[i + 1].trim().toLowerCase()] : []))
+);
 
 const { NETLIFY_AUTH_TOKEN, NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY } = process.env;
 if (!NETLIFY_AUTH_TOKEN || !NEXT_PUBLIC_SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
@@ -111,6 +116,17 @@ async function findOrCreateCustomer({ fullName, email, phone, company }) {
   return data.id;
 }
 
+// Fail fast on a bad URL or key. Otherwise every lookup below returns nothing and
+// every submission looks new, so a real run would duplicate leads already saved.
+{
+  const { error } = await supabase.from('catering_leads').select('id', { count: 'exact', head: true });
+  if (error) {
+    console.error(`Could not reach Supabase: ${error.message}`);
+    console.error('Check NEXT_PUBLIC_SUPABASE_URL (just https://<project>.supabase.co, no /rest/v1) and SUPABASE_SERVICE_ROLE_KEY.');
+    process.exit(1);
+  }
+}
+
 const forms = (await netlify(`/sites/${SITE_ID}/forms`)).filter((f) => FORMS[f.name]);
 let imported = 0;
 let skipped = 0;
@@ -136,6 +152,11 @@ for (const form of forms) {
       continue;
     }
     if (/^test-/i.test(fullName)) {
+      skipped++;
+      continue;
+    }
+    if (SKIP_NAMES.has(fullName.toLowerCase())) {
+      console.log(`skipped by name: ${fullName} · ${form.name} · ${s.created_at.slice(0, 10)}`);
       skipped++;
       continue;
     }
