@@ -111,6 +111,17 @@ async function findOrCreateCustomer({ fullName, email, phone, company }) {
   return data.id;
 }
 
+// Fail fast on a bad URL or key. Otherwise every lookup below returns nothing and
+// every submission looks new, so a real run would duplicate leads already saved.
+{
+  const { error } = await supabase.from('catering_leads').select('id', { count: 'exact', head: true });
+  if (error) {
+    console.error(`Could not reach Supabase: ${error.message}`);
+    console.error('Check NEXT_PUBLIC_SUPABASE_URL (just https://<project>.supabase.co, no /rest/v1) and SUPABASE_SERVICE_ROLE_KEY.');
+    process.exit(1);
+  }
+}
+
 const forms = (await netlify(`/sites/${SITE_ID}/forms`)).filter((f) => FORMS[f.name]);
 let imported = 0;
 let skipped = 0;
