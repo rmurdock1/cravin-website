@@ -1,0 +1,200 @@
+import { locations } from '@/lib/site-data';
+import {
+  businessMinutesBetween,
+  closedReason,
+  isShortNotice,
+  nyParts,
+  type Closure,
+} from '@/lib/business-days';
+
+// Shared vocabulary for the catering funnel: stages, sources, labels, and the
+// badge rules the board and lead page both use.
+
+export const STAGES = [
+  { value: 'new', label: 'New' },
+  { value: 'contacted', label: 'Contacted' },
+  { value: 'quoted', label: 'Quoted' },
+  { value: 'confirmed', label: 'Confirmed' },
+  { value: 'completed', label: 'Completed' },
+  { value: 'lost', label: 'Lost' },
+  { value: 'spam', label: 'Spam' },
+] as const;
+export type Stage = (typeof STAGES)[number]['value'];
+export const isStage = (v: unknown): v is Stage => STAGES.some((s) => s.value === v);
+
+export const SOURCES = [
+  { value: 'web_build_order', label: 'Website: Build Your Order' },
+  { value: 'web_quick_inquiry', label: 'Website: Quick Inquiry' },
+  { value: 'phone', label: 'Phone call' },
+  { value: 'email', label: 'Email' },
+  { value: 'walk_in', label: 'Walk-in' },
+  { value: 'ezcater', label: 'EZCater' },
+  { value: 'other', label: 'Other' },
+] as const;
+export type Source = (typeof SOURCES)[number]['value'];
+/** Sources staff can pick when adding a lead by hand. */
+export const MANUAL_SOURCES = SOURCES.filter((s) => !s.value.startsWith('web_'));
+export const isManualSource = (v: unknown) => MANUAL_SOURCES.some((s) => s.value === v);
+
+/** Same values the website's Event Type select sends. */
+export const EVENT_TYPES = [
+  { value: 'corporate', label: 'Corporate / Office Lunch' },
+  { value: 'wedding', label: 'Wedding' },
+  { value: 'birthday', label: 'Birthday' },
+  { value: 'memorial', label: 'Memorial / Repast' },
+  { value: 'holiday', label: 'Holiday Party' },
+  { value: 'other', label: 'Other' },
+];
+export const isEventType = (v: string) => EVENT_TYPES.some((e) => e.value === v);
+
+export const LOST_REASONS = [
+  { value: 'price', label: 'Price' },
+  { value: 'date_unavailable', label: 'Date unavailable' },
+  { value: 'no_reply', label: 'No reply' },
+  { value: 'went_elsewhere', label: 'Went elsewhere' },
+  { value: 'other', label: 'Other' },
+];
+
+export const PAYMENT_STATUSES = [
+  { value: 'none', label: 'Not paid' },
+  { value: 'deposit', label: 'Deposit paid' },
+  { value: 'paid', label: 'Paid in full' },
+  { value: 'refunded', label: 'Refunded' },
+];
+
+export const NO_LOCATION_LABEL = 'No location chosen';
+
+/** Location slug from what a form sends: the store's short name ("White Plains")
+ *  or its slug. Unknown values return null. */
+export function locationSlug(v: string | null | undefined): string | null {
+  const s = (v ?? '').trim().toLowerCase();
+  if (!s) return null;
+  const loc = locations.find((l) => l.id === s || l.shortName.toLowerCase() === s);
+  return loc?.id ?? null;
+}
+
+export const locationLabel = (slug: string | null) =>
+  locations.find((l) => l.id === slug)?.shortName ?? NO_LOCATION_LABEL;
+
+export const labelOf = (list: readonly { value: string; label: string }[], v: string | null) =>
+  (v && list.find((o) => o.value === v)?.label) || v || '';
+
+/** "$1,234" or "$1,234.50" */
+export function formatCents(cents: number | null | undefined): string {
+  if (cents === null || cents === undefined) return '';
+  const d = cents / 100;
+  return d.toLocaleString('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: d % 1 === 0 ? 0 : 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+/** Lead value used everywhere: final amount, then quote, then cart total. */
+export function leadValueCents(l: {
+  final_cents: number | null;
+  quoted_cents: number | null;
+  cart_total_cents: number | null;
+}): { cents: number; basis: 'final' | 'quote' | 'cart' } | null {
+  if (l.final_cents !== null) return { cents: l.final_cents, basis: 'final' };
+  if (l.quoted_cents !== null) return { cents: l.quoted_cents, basis: 'quote' };
+  if (l.cart_total_cents) return { cents: l.cart_total_cents, basis: 'cart' };
+  return null;
+}
+
+export interface CateringSettings {
+  minLeadBusinessDays: number;
+  responseSlaBusinessHours: number;
+}
+
+export const DEFAULT_SETTINGS: CateringSettings = { minLeadBusinessDays: 1, responseSlaBusinessHours: 4 };
+
+export function parseSettings(rows: { key: string; value: unknown }[] | null): CateringSettings {
+  const get = (k: string, fallback: number) => {
+    const n = Number(rows?.find((r) => r.key === k)?.value);
+    return Number.isFinite(n) && n > 0 ? n : fallback;
+  };
+  return {
+    minLeadBusinessDays: get('min_lead_business_days', DEFAULT_SETTINGS.minLeadBusinessDays),
+    responseSlaBusinessHours: get('response_sla_business_hours', DEFAULT_SETTINGS.responseSlaBusinessHours),
+  };
+}
+
+export interface BadgeLead {
+  stage: Stage;
+  location: string | null;
+  event_date: string | null;
+  created_at: string;
+}
+
+export type Badge =
+  | { kind: 'needs-reply'; label: string }
+  | { kind: 'event-soon'; label: string }
+  | { kind: 'closed-day'; label: string }
+  | { kind: 'mark-completed'; label: string };
+
+const OPEN_STAGES: Stage[] = ['new', 'contacted', 'quoted', 'confirmed'];
+
+/** Badges for a lead, in display order. */
+export function leadBadges(
+  lead: BadgeLead,
+  now: Date,
+  settings: CateringSettings,
+  closures: Closure[]
+): Badge[] {
+  const badges: Badge[] = [];
+  if (needsReply(lead, now, settings, closures)) badges.push({ kind: 'needs-reply', label: 'Needs reply' });
+
+  if (lead.event_date && OPEN_STAGES.includes(lead.stage)) {
+    const today = nyParts(now).ymd;
+    if (lead.stage === 'confirmed' && lead.event_date < today) {
+      badges.push({ kind: 'mark-completed', label: 'Mark completed?' });
+    } else if (isShortNotice(lead.location, lead.event_date, now, settings.minLeadBusinessDays, closures)) {
+      badges.push({ kind: 'event-soon', label: 'Event soon' });
+    }
+    const closed = closedReason(lead.location, lead.event_date, closures);
+    if (closed) badges.push({ kind: 'closed-day', label: `Closed day: ${closed}` });
+  }
+  return badges;
+}
+
+/** Still `new` after the response time limit, counted in business hours. */
+export function needsReply(lead: BadgeLead, now: Date, settings: CateringSettings, closures: Closure[]) {
+  if (lead.stage !== 'new') return false;
+  const minutes = businessMinutesBetween(lead.location, new Date(lead.created_at), now, closures);
+  return minutes >= settings.responseSlaBusinessHours * 60;
+}
+
+/** Short relative age: "3h", "2d". */
+export function ageLabel(iso: string, now: Date): string {
+  const mins = Math.max(0, Math.round((now.getTime() - new Date(iso).getTime()) / 60000));
+  if (mins < 60) return `${mins}m`;
+  const hours = Math.round(mins / 60);
+  if (hours < 48) return `${hours}h`;
+  return `${Math.round(hours / 24)}d`;
+}
+
+/** "Thu, Dec 3" for a date column. */
+export function formatEventDate(ymd: string | null): string {
+  if (!ymd) return 'No date';
+  const [y, m, d] = ymd.split('-').map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d));
+  const thisYear = nyParts(new Date()).ymd.slice(0, 4) === String(y);
+  return date.toLocaleDateString('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    ...(thisYear ? {} : { year: 'numeric' }),
+    timeZone: 'UTC',
+  });
+}
+
+export const formatDateTime = (iso: string) =>
+  new Date(iso).toLocaleString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZone: 'America/New_York',
+  });

@@ -11,13 +11,14 @@ interface ProfileRow {
   full_name: string | null;
   role: string;
   is_active: boolean;
+  catering_locations?: string[] | null;
 }
 
 export default async function TeamPage() {
   const { supabase, user, profile } = await requireOwner();
   const { data: profiles } = await supabase
     .from('profiles')
-    .select('id, email, full_name, role, is_active, created_at')
+    .select('*')
     .order('created_at', { ascending: true });
 
   const people = (profiles ?? []) as ProfileRow[];
@@ -28,8 +29,8 @@ export default async function TeamPage() {
       <h1>Team Access</h1>
       <p className="admin-hint">
         Invite people and control who can reach the admin. <strong>Admins</strong> share your full
-        view (including team access); <strong>HR Managers</strong> manage postings and staff but not
-        team access. People sign in at <code>/admin/login</code> with <strong>Continue with Google</strong>,
+        view (including team access); <strong>HR Managers</strong> manage postings, applicants and
+        staff; <strong>Catering Managers</strong> manage catering leads and customers only. People sign in at <code>/admin/login</code> with <strong>Continue with Google</strong>,
         so invite the email address of their Google account (Gmail or Google Workspace). After
         inviting, send them the welcome message. It explains how to sign in and links to the
         Getting Started guide.

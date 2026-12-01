@@ -1,5 +1,5 @@
 import type { FormEvent } from 'react';
-import { stashFormConversion } from '@/lib/analytics';
+import { stashFormConversion, getLeadAttribution } from '@/lib/analytics';
 import { MAX_RESUME_BYTES } from '@/lib/applicants-data';
 
 /**
@@ -16,6 +16,7 @@ import { MAX_RESUME_BYTES } from '@/lib/applicants-data';
  */
 const NETLIFY_FORM_ENDPOINT = '/__forms.html';
 const CAREERS_ENDPOINT = '/api/careers/apply';
+const CATERING_ENDPOINT = '/api/catering/lead';
 
 function postToNetlify(formData: FormData) {
   const hasFile = Array.from(formData.values()).some(
@@ -93,6 +94,28 @@ export function submitCareersApplication(e: FormEvent<HTMLFormElement>) {
   return submitWith(e, async (formData) => {
     const results = await Promise.allSettled([
       fetch(CAREERS_ENDPOINT, { method: 'POST', body: formData }),
+      postToNetlify(formData),
+    ]);
+    return results.some((r) => r.status === 'fulfilled' && r.value.ok);
+  });
+}
+
+/**
+ * Catering requests (both /catering forms) go to BOTH the app's own endpoint
+ * (saved to Supabase for the admin catering board) and Netlify Forms (keeps the
+ * existing email notification). It succeeds if either one lands, so a failure on
+ * one side never loses a lead. First-touch attribution goes only to our own
+ * endpoint; the GA4 conversion is stashed exactly as before.
+ */
+export function submitCateringRequest(e: FormEvent<HTMLFormElement>) {
+  return submitWith(e, async (formData) => {
+    const ours = new FormData();
+    formData.forEach((v, k) => ours.append(k, v));
+    const attribution = getLeadAttribution();
+    if (Object.keys(attribution).length) ours.set('attribution', JSON.stringify(attribution));
+
+    const results = await Promise.allSettled([
+      fetch(CATERING_ENDPOINT, { method: 'POST', body: ours }),
       postToNetlify(formData),
     ]);
     return results.some((r) => r.status === 'fulfilled' && r.value.ok);

@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { requireActiveStaff } from '@/lib/admin-auth';
+import { requireStaff } from '@/lib/admin-auth';
+import { canUseCatering, canUseHr } from '@/lib/roles';
 import { AdminBreadcrumb } from '@/components/admin/AdminBreadcrumb';
 
 export const dynamic = 'force-dynamic';
@@ -7,8 +8,10 @@ export const dynamic = 'force-dynamic';
 // The walkthrough linked from the welcome message and the admin home. Keep it in
 // step with the screens it describes: button labels here should match the UI.
 export default async function GuidePage() {
-  const { profile } = await requireActiveStaff();
+  const { profile } = await requireStaff();
   const isAdmin = profile.role === 'owner';
+  const hr = canUseHr(profile.role);
+  const catering = canUseCatering(profile.role);
 
   return (
     <main className="admin-wrap admin-guide">
@@ -22,9 +25,10 @@ export default async function GuidePage() {
       {/* A div, not <nav>: the global `nav` rule styles the fixed site navbar. */}
       <div className="admin-guide-toc" role="navigation" aria-label="Guide contents">
         <a href="#signing-in">Signing in</a>
-        <a href="#postings">Job Postings</a>
-        <a href="#applicants">Applicants</a>
-        <a href="#staff">Staff &amp; document scanning</a>
+        {catering && <a href="#catering">Catering</a>}
+        {hr && <a href="#postings">Job Postings</a>}
+        {hr && <a href="#applicants">Applicants</a>}
+        {hr && <a href="#staff">Staff &amp; document scanning</a>}
         {isAdmin && <a href="#team">Team Access</a>}
         <a href="#privacy">Privacy</a>
       </div>
@@ -48,6 +52,52 @@ export default async function GuidePage() {
         </p>
       </section>
 
+      {catering && (
+        <section id="catering" className="admin-guide-section">
+          <h2>Catering</h2>
+          <p>
+            Every request from the catering page (Build Your Order and Quick Inquiry) lands on the{' '}
+            <Link href="/admin/catering">Catering</Link> board within seconds. The Catering card on the admin
+            home shows how many need a reply.
+          </p>
+          <ul>
+            <li>
+              Leads are grouped by stage: <strong>New</strong>, <strong>Contacted</strong>,{' '}
+              <strong>Quoted</strong>, <strong>Confirmed</strong>, <strong>Completed</strong> and{' '}
+              <strong>Lost</strong>. Filter by location, stage, event date or <strong>Needs reply</strong>.
+            </li>
+            <li>
+              <strong>Needs reply</strong> (red) means a lead is still New after the response time limit,
+              counted in business hours. <strong>Event soon</strong> means the event is within the minimum
+              notice. <strong>Closed day</strong> means the store is closed on the event date.
+            </li>
+            <li>
+              Open a lead to call, text or email the customer. Tap <strong>Log a call</strong> or{' '}
+              <strong>Mark contacted</strong> after you reach out, so the lead leaves New.
+            </li>
+            <li>
+              Moving to <strong>Quoted</strong> asks for the quote amount. <strong>Confirmed</strong> uses the
+              quote as the final amount unless you change it. <strong>Lost</strong> asks why. Use{' '}
+              <strong>Spam</strong> for anything that is not a real request; it is left out of every number.
+            </li>
+            <li>
+              Website prices are always recalculated on our side. If the customer&apos;s screen showed a
+              different total, the lead says so.
+            </li>
+            <li>
+              Took an order by phone, walk-in or EZCater? Use <strong>+ Add lead</strong> so all catering
+              is in one place.
+            </li>
+            <li>
+              <strong>Customers</strong> lists everyone who has asked for catering, with all their
+              requests and booked total.
+            </li>
+          </ul>
+        </section>
+      )}
+
+      {hr && (
+        <>
       <section id="postings" className="admin-guide-section">
         <h2>Job Postings</h2>
         <p>Openings you publish here appear on the public careers page.</p>
@@ -155,6 +205,8 @@ export default async function GuidePage() {
           <li><strong>Delete</strong> removes a profile and all of its documents for good.</li>
         </ul>
       </section>
+        </>
+      )}
 
       {isAdmin && (
         <section id="team" className="admin-guide-section">
@@ -162,7 +214,8 @@ export default async function GuidePage() {
           <ul>
             <li>
               Invite someone with the email address of their Google account and choose{' '}
-              <strong>HR Manager</strong> or <strong>Admin</strong>.
+              <strong>HR Manager</strong>, <strong>Catering Manager</strong> or <strong>Admin</strong>.
+              Catering Managers see catering only; HR Managers see HR only.
             </li>
             <li>
               Invites don&apos;t send an email. Use <strong>Welcome message</strong> to copy a ready-made
