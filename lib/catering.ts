@@ -106,19 +106,78 @@ export function leadValueCents(l: {
 export interface CateringSettings {
   minLeadBusinessDays: number;
   responseSlaBusinessHours: number;
+  /** Master switch for every catering email (migration 0011). */
+  emailsEnabled: boolean;
+  /** { default: [...], <location slug>: [...] }. A location's own list replaces the default. */
+  alertRecipients: Record<string, string[]>;
+  /** Extra people who get the "still needs a reply" reminders. */
+  reminderRecipients: string[];
+  /** Google "write a review" link per location slug (used in Phase 4). */
+  reviewLinks: Record<string, string>;
+  replyFromName: string;
+  replyTo: string;
 }
 
-export const DEFAULT_SETTINGS: CateringSettings = { minLeadBusinessDays: 1, responseSlaBusinessHours: 4 };
+export const DEFAULT_SETTINGS: CateringSettings = {
+  minLeadBusinessDays: 1,
+  responseSlaBusinessHours: 4,
+  emailsEnabled: false,
+  alertRecipients: { default: ['catering@cravinjc.com'] },
+  reminderRecipients: [],
+  reviewLinks: {},
+  replyFromName: 'Cravin Jamaican Cuisine Catering',
+  replyTo: 'catering@cravinjc.com',
+};
+
+const isEmailish = (v: unknown): v is string => typeof v === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
+const emailList = (v: unknown): string[] =>
+  Array.isArray(v) ? [...new Set(v.filter(isEmailish).map((e) => e.trim().toLowerCase()))] : [];
 
 export function parseSettings(rows: { key: string; value: unknown }[] | null): CateringSettings {
-  const get = (k: string, fallback: number) => {
-    const n = Number(rows?.find((r) => r.key === k)?.value);
+  const raw = (k: string) => rows?.find((r) => r.key === k)?.value;
+  const num = (k: string, fallback: number) => {
+    const n = Number(raw(k));
     return Number.isFinite(n) && n > 0 ? n : fallback;
   };
-  return {
-    minLeadBusinessDays: get('min_lead_business_days', DEFAULT_SETTINGS.minLeadBusinessDays),
-    responseSlaBusinessHours: get('response_sla_business_hours', DEFAULT_SETTINGS.responseSlaBusinessHours),
+  const text = (k: string, fallback: string) => {
+    const v = raw(k);
+    return typeof v === 'string' && v.trim() ? v.trim() : fallback;
   };
+
+  const alertRaw = raw('alert_recipients');
+  const alertRecipients: Record<string, string[]> = {};
+  if (alertRaw && typeof alertRaw === 'object' && !Array.isArray(alertRaw)) {
+    for (const [k, v] of Object.entries(alertRaw)) {
+      const list = emailList(v);
+      if (list.length) alertRecipients[k] = list;
+    }
+  }
+  if (!alertRecipients.default) alertRecipients.default = DEFAULT_SETTINGS.alertRecipients.default;
+
+  const linksRaw = raw('review_links');
+  const reviewLinks: Record<string, string> = {};
+  if (linksRaw && typeof linksRaw === 'object' && !Array.isArray(linksRaw)) {
+    for (const [k, v] of Object.entries(linksRaw)) {
+      if (typeof v === 'string' && /^https:\/\//.test(v.trim())) reviewLinks[k] = v.trim();
+    }
+  }
+
+  const replyTo = raw('reply_to');
+  return {
+    minLeadBusinessDays: num('min_lead_business_days', DEFAULT_SETTINGS.minLeadBusinessDays),
+    responseSlaBusinessHours: num('response_sla_business_hours', DEFAULT_SETTINGS.responseSlaBusinessHours),
+    emailsEnabled: raw('emails_enabled') === true,
+    alertRecipients,
+    reminderRecipients: emailList(raw('reminder_recipients')),
+    reviewLinks,
+    replyFromName: text('reply_from_name', DEFAULT_SETTINGS.replyFromName),
+    replyTo: isEmailish(replyTo) ? replyTo.trim().toLowerCase() : DEFAULT_SETTINGS.replyTo,
+  };
+}
+
+/** Who gets alerts for a lead at this location (null = no location chosen). */
+export function alertRecipientsFor(settings: CateringSettings, location: string | null): string[] {
+  return (location && settings.alertRecipients[location]?.length ? settings.alertRecipients[location] : settings.alertRecipients.default) ?? [];
 }
 
 export interface BadgeLead {

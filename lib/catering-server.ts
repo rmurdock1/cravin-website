@@ -57,7 +57,7 @@ export async function listCateringStaff(): Promise<StaffMember[]> {
 export async function logCateringAudit(
   actor: { id: string; email?: string },
   action: string,
-  entity: 'catering_lead' | 'catering_customer',
+  entity: 'catering_lead' | 'catering_customer' | 'catering_settings' | 'business_closure',
   entityId: string,
   metadata: Record<string, unknown> = {}
 ) {

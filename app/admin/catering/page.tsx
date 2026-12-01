@@ -37,7 +37,7 @@ interface BoardLead {
 type Search = { location?: string; stage?: string; from?: string; to?: string; needs?: string };
 
 export default async function CateringBoardPage({ searchParams }: { searchParams: Promise<Search> }) {
-  const { supabase, user } = await requireCateringStaff();
+  const { supabase, user, profile } = await requireCateringStaff();
   const sp = await searchParams;
 
   // A catering manager tied to specific stores opens on those stores; ?location=all shows everything.
@@ -93,7 +93,7 @@ export default async function CateringBoardPage({ searchParams }: { searchParams
           <p className="admin-hint">Every catering request, newest first, grouped by stage.</p>
         </div>
       </div>
-      <CateringNav active="leads" />
+      <CateringNav active="leads" isOwner={profile.role === 'owner'} />
 
       <div className="admin-stat-row catering-stats">
         <Link href="/admin/catering?needs=1&location=all" className={`admin-stat catering-stat-link${needsReplyCount ? ' catering-stat-urgent' : ''}`}>

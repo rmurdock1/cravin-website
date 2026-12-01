@@ -92,6 +92,23 @@ export default async function GuidePage() {
               <strong>Customers</strong> lists everyone who has asked for catering, with all their
               requests and booked total.
             </li>
+            <li>
+              When catering emails are on, each website request gets an <strong>automatic reply</strong>{' '}
+              (it promises an answer by the next business day, and says so plainly when the date is a closed
+              day or very soon), and catering@ gets a <strong>new lead alert</strong>. Hit Reply on the alert
+              to answer the customer directly. Both show on the lead&apos;s timeline.
+            </li>
+            <li>
+              A lead still <strong>New</strong> past the reply time gets a <strong>reminder</strong> email, and
+              a second one at twice the time. Tap <strong>Mark contacted</strong> once you&apos;ve replied and
+              they stop.
+            </li>
+            {profile.role === 'owner' && (
+              <li>
+                Admins: <Link href="/admin/catering/settings">Catering settings</Link> turns emails on or off,
+                sets who gets alerts and reminders, and holds the closed days (with suggested holidays).
+              </li>
+            )}
           </ul>
         </section>
       )}

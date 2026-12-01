@@ -19,6 +19,7 @@ import {
   type Stage,
 } from '@/lib/catering';
 import type { CartLine } from '@/lib/catering-pricing';
+import { VARIANT_LABELS } from '@/lib/catering-emails';
 import { BadgeList } from '../BadgeList';
 import { DealForm, DetailsForm, NoteForm, QuickActions, StageButtons } from '../LeadControls';
 
@@ -46,6 +47,8 @@ interface LeadDetail {
   lost_reason: string | null;
   assigned_to: string | null;
   first_response_at: string | null;
+  auto_reply_variant: string | null;
+  auto_reply_sent_at: string | null;
   attribution: Record<string, string> | null;
   created_at: string;
   customer: {
@@ -121,9 +124,9 @@ function describeEvent(e: TimelineEvent, names: Map<string, string>): string {
         .join('; ');
     }
     case 'email_sent':
-      return `Email sent${e.body ? `: ${e.body}` : ''}`;
+      return e.body ?? 'Email sent';
     case 'alert_sent':
-      return `Staff alert sent${e.body ? `: ${e.body}` : ''}`;
+      return e.body ?? 'Staff alert sent';
     default:
       return e.body ?? e.type;
   }
@@ -162,6 +165,11 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
   const c = lead.customer;
   const phoneHref = c?.phone?.replace(/[^\d+]/g, '');
   const name = c?.full_name ?? 'Unknown customer';
+  const autoReplyFailed =
+    Boolean(lead.auto_reply_variant) &&
+    !lead.auto_reply_sent_at &&
+    events.some((e) => e.type === 'email_sent' && (e.metadata as { kind?: string; status?: string } | null)?.kind === 'auto_reply' && (e.metadata as { status?: string }).status === 'failed');
+  const variantLabel = lead.auto_reply_variant ? (VARIANT_LABELS as Record<string, string>)[lead.auto_reply_variant] ?? lead.auto_reply_variant : null;
   const lostReason = lead.lost_reason
     ? lead.lost_reason.replace(/^([a-z_]+)/, (m) => labelOf(LOST_REASONS, m))
     : null;
@@ -191,6 +199,13 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
           {lead.stage === 'lost' && lostReason && <p className="admin-hint">Lost: {lostReason}</p>}
         </div>
       </div>
+
+      {autoReplyFailed && (
+        <p className="admin-error catering-email-warning" role="alert">
+          The automatic reply to this customer could not be sent. The system tries again for up to a day; reply to them yourself
+          if it is urgent.
+        </p>
+      )}
 
       <QuickActions id={lead.id} stage={lead.stage} />
 
@@ -230,6 +245,11 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
       <section className="admin-applicant-block">
         <h2>Stage</h2>
         <StageButtons id={lead.id} stage={lead.stage} quotedCents={lead.quoted_cents} />
+        {lead.auto_reply_sent_at && variantLabel && (
+          <p className="admin-hint catering-gap">
+            Automatic reply ({variantLabel}) sent {formatDateTime(lead.auto_reply_sent_at)}.
+          </p>
+        )}
         {lead.first_response_at && (
           <p className="admin-hint catering-gap">First reply recorded {formatDateTime(lead.first_response_at)}.</p>
         )}
@@ -323,7 +343,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
         <NoteForm id={lead.id} />
         <ol className="catering-timeline">
           {events.map((e) => (
-            <li key={e.id} className={`tl-${e.type}`}>
+            <li key={e.id} className={`tl-${e.type}${(e.metadata as { status?: string } | null)?.status === 'failed' ? ' tl-failed' : ''}`}>
               <div className="catering-tl-head">
                 <span className="catering-tl-type">{TYPE_LABELS[e.type] ?? e.type}</span>
                 <span>
