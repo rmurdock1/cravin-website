@@ -13,6 +13,7 @@ import {
   leadValueCents,
   locationLabel,
   isStage,
+  labelOf,
   type Badge,
   type Stage,
 } from '@/lib/catering';
@@ -35,7 +36,13 @@ interface BoardLead {
   customer: { full_name: string; company: string | null } | null;
 }
 
-type Search = { location?: string; stage?: string; from?: string; to?: string; needs?: string };
+type Search = {
+  location?: string;
+  stage?: string;
+  from?: string;
+  to?: string;
+  needs?: string;
+};
 
 export default async function CateringBoardPage({ searchParams }: { searchParams: Promise<Search> }) {
   const { supabase, user, profile } = await requireCateringStaff();
@@ -50,7 +57,7 @@ export default async function CateringBoardPage({ searchParams }: { searchParams
   let query = supabase
     .from('catering_leads')
     .select(
-      'id, stage, location, event_date, guest_count, cart_total_cents, quoted_cents, final_cents, created_at, customer:catering_customers(full_name, company)'
+      'id, stage, location, event_date, guest_count, cart_total_cents, quoted_cents, final_cents, created_at, customer:catering_customers(full_name, company)',
     )
     .order('created_at', { ascending: false })
     .limit(500);
@@ -59,25 +66,27 @@ export default async function CateringBoardPage({ searchParams }: { searchParams
     const parts = [...(named.length ? [`location.in.(${named.join(',')})`] : []), ...(stores.includes('none') ? ['location.is.null'] : [])];
     query = query.or(parts.join(','));
   }
-  if (sp.stage && isStage(sp.stage)) query = query.eq('stage', sp.stage);
-  else query = query.neq('stage', 'spam');
   if (sp.from) query = query.gte('event_date', sp.from);
   if (sp.to) query = query.lte('event_date', sp.to);
 
-  const [{ data, error }, rules, { count: spamCount }] = await Promise.all([
-    query,
-    loadCateringRules(supabase),
-    supabase.from('catering_leads').select('id', { count: 'exact', head: true }).eq('stage', 'spam'),
-  ]);
+  // The stage is picked with the chips under the filters. The query leaves it out so every
+  // chip can show its count for the other filters; the list below shows just the picked stage.
+  const [{ data, error }, rules] = await Promise.all([query, loadCateringRules(supabase)]);
   const now = new Date();
-  const all = ((data ?? []) as unknown as BoardLead[]).map((l) => ({
+  const base = ((data ?? []) as unknown as BoardLead[]).map((l) => ({
     ...l,
     badges: leadBadges(l, now, rules.settings, rules.closures),
   }));
-  const leads = sp.needs ? all.filter((l) => l.badges.some((b) => b.kind === 'needs-reply')) : all;
+  const needsReply = (l: (typeof base)[number]) => l.badges.some((b) => b.kind === 'needs-reply');
+  const stage = sp.stage && isStage(sp.stage) ? sp.stage : null;
+  const scoped = sp.needs ? base.filter(needsReply) : base;
+  const leads = stage ? scoped.filter((l) => l.stage === stage) : scoped.filter((l) => l.stage !== 'spam');
+  const stageCounts = new Map(STAGES.map((s) => [s.value, scoped.filter((l) => l.stage === s.value).length]));
+  const openCount = scoped.filter((l) => l.stage !== 'spam').length;
 
-  // Summary strip (same definitions as docs/catering-metrics.md once Phase 3 lands).
-  const needsReplyCount = all.filter((l) => l.badges.some((b) => b.kind === 'needs-reply')).length;
+  // Summary tiles: every non-spam lead for this location and date range, whatever stage is picked.
+  const all = base.filter((l) => l.stage !== 'spam');
+  const needsReplyCount = all.filter(needsReply).length;
   const pipeline = all
     .filter((l) => l.stage === 'new' || l.stage === 'contacted' || l.stage === 'quoted')
     .reduce((sum, l) => sum + (l.quoted_cents ?? l.cart_total_cents ?? 0), 0);
@@ -86,14 +95,26 @@ export default async function CateringBoardPage({ searchParams }: { searchParams
   const won = all.filter((l) => l.stage === 'confirmed' || l.stage === 'completed');
   const bookedActual = won.reduce((sum, l) => sum + (l.final_cents ?? l.quoted_cents ?? l.cart_total_cents ?? 0), 0);
   const bookedEstimate = won.reduce((sum, l) => sum + (l.quoted_cents ?? l.cart_total_cents ?? 0), 0);
-  const stageCounts = new Map(STAGES.map((s) => [s.value, all.filter((l) => l.stage === s.value).length]));
   const today = nyParts(now).ymd;
   const twoWeeks = addDays(today, 14);
   const upcoming = all.filter(
-    (l) => (l.stage === 'confirmed' || l.stage === 'quoted') && l.event_date && l.event_date >= today && l.event_date <= twoWeeks
+    (l) => (l.stage === 'confirmed' || l.stage === 'quoted') && l.event_date && l.event_date >= today && l.event_date <= twoWeeks,
   ).length;
 
-  const filtered = Boolean(sp.stage || sp.from || sp.to || sp.needs || sp.location);
+  /** This page with the current filters and the given stage (null = all but spam). */
+  const stageHref = (value: Stage | null) => {
+    const p = new URLSearchParams();
+    if (sp.location) p.set('location', sp.location);
+    if (value) p.set('stage', value);
+    if (sp.from) p.set('from', sp.from);
+    if (sp.to) p.set('to', sp.to);
+    if (sp.needs) p.set('needs', '1');
+    const q = p.toString();
+    return `/admin/catering${q ? `?${q}` : ''}`;
+  };
+
+  const filteredOtherwise = Boolean(sp.from || sp.to || sp.needs || (sp.location && sp.location !== 'all'));
+  const filtered = Boolean(stage) || filteredOtherwise;
 
   return (
     <main className="admin-wrap catering-wrap">
@@ -107,7 +128,10 @@ export default async function CateringBoardPage({ searchParams }: { searchParams
       <CateringNav active="leads" isOwner={profile.role === 'owner'} />
 
       <div className="admin-stat-row catering-stats">
-        <Link href="/admin/catering?needs=1&location=all" className={`admin-stat catering-stat-link${needsReplyCount ? ' catering-stat-urgent' : ''}`}>
+        <Link
+          href="/admin/catering?needs=1&location=all"
+          className={`admin-stat catering-stat-link${needsReplyCount ? ' catering-stat-urgent' : ''}`}
+        >
           <span className="admin-stat-num">{needsReplyCount}</span>
           <span className="admin-stat-label">Need a reply</span>
         </Link>
@@ -128,20 +152,6 @@ export default async function CateringBoardPage({ searchParams }: { searchParams
         </div>
       </div>
 
-      <nav className="catering-stage-chips" aria-label="Leads by stage">
-        {STAGES.filter((s) => s.value !== 'spam').map((s) => {
-          const n = stageCounts.get(s.value) ?? 0;
-          return (
-            <a key={s.value} href={`#stage-${s.value}`} className={`catering-stage-chip${n ? '' : ' is-empty'}`}>
-              {s.label} <strong>{n}</strong>
-            </a>
-          );
-        })}
-        <Link href="/admin/catering?stage=spam&location=all" className={`catering-stage-chip${spamCount ? '' : ' is-empty'}`}>
-          Spam <strong>{spamCount ?? 0}</strong>
-        </Link>
-      </nav>
-
       <form className="catering-filters" method="get">
         <label>
           Location
@@ -155,17 +165,7 @@ export default async function CateringBoardPage({ searchParams }: { searchParams
             <option value="none">No location chosen</option>
           </select>
         </label>
-        <label>
-          Stage
-          <select name="stage" defaultValue={sp.stage ?? ''}>
-            <option value="">All but spam</option>
-            {STAGES.map((s) => (
-              <option key={s.value} value={s.value}>
-                {s.label}
-              </option>
-            ))}
-          </select>
-        </label>
+        {stage && <input type="hidden" name="stage" value={stage} />}
         <label>
           Event from
           <input type="date" name="from" defaultValue={sp.from ?? ''} />
@@ -179,7 +179,9 @@ export default async function CateringBoardPage({ searchParams }: { searchParams
           Needs reply
         </label>
         <div className="catering-filter-actions">
-          <button type="submit" className="btn btn-warm">Apply</button>
+          <button type="submit" className="btn btn-warm">
+            Apply
+          </button>
           {filtered && (
             <Link href="/admin/catering?location=all" className="admin-mini">
               Clear
@@ -187,10 +189,30 @@ export default async function CateringBoardPage({ searchParams }: { searchParams
           )}
         </div>
       </form>
+
+      <div className="catering-stage-chips" role="tablist" aria-label="Show leads by stage">
+        <Link href={stageHref(null)} role="tab" aria-selected={!stage} className={`catering-stage-chip${!stage ? ' is-active' : ''}`}>
+          All <strong>{openCount}</strong>
+        </Link>
+        {STAGES.map((s) => {
+          const n = stageCounts.get(s.value) ?? 0;
+          const active = stage === s.value;
+          return (
+            <Link
+              key={s.value}
+              href={stageHref(s.value)}
+              role="tab"
+              aria-selected={active}
+              className={`catering-stage-chip${active ? ' is-active' : n ? '' : ' is-empty'}${s.value === 'spam' ? ' is-spam' : ''}`}
+            >
+              {s.label} <strong>{n}</strong>
+            </Link>
+          );
+        })}
+      </div>
       {myStores.length > 0 && !sp.location && (
         <p className="admin-hint">
-          Showing your stores: {myStores.map((s) => locationLabel(s)).join(', ')}.{' '}
-          <Link href="/admin/catering?location=all">Show all</Link>
+          Showing your stores: {myStores.map((s) => locationLabel(s)).join(', ')}. <Link href="/admin/catering?location=all">Show all</Link>
         </p>
       )}
 
@@ -198,27 +220,41 @@ export default async function CateringBoardPage({ searchParams }: { searchParams
         <p className="admin-error">Could not load leads: {error.message}</p>
       ) : leads.length === 0 ? (
         <div className="admin-empty">
-          <p>{filtered ? 'No leads match these filters.' : 'No catering requests yet. They show up here within seconds of someone submitting the catering form.'}</p>
+          <p>
+            {stage && !filteredOtherwise
+              ? `No ${labelOf(STAGES, stage).toLowerCase()} leads.`
+              : filtered
+                ? 'No leads match these filters.'
+                : 'No catering requests yet. They show up here within seconds of someone submitting the catering form.'}
+          </p>
         </div>
       ) : (
         <div className="admin-staff-directory">
-          {STAGES.map((s) => {
-            const members = leads.filter((l) => l.stage === s.value);
-            if (!members.length) return null;
-            return (
-              <StageSection
-                key={s.value}
-                stage={s.value}
-                label={s.label}
-                count={members.length}
-                defaultOpen={Boolean(sp.stage) || !['completed', 'lost', 'spam'].includes(s.value)}
-              >
-                {members.map((l) => (
-                  <LeadRow key={l.id} lead={l} now={now} />
-                ))}
-              </StageSection>
-            );
-          })}
+          {stage ? (
+            <div className="admin-list">
+              {leads.map((l) => (
+                <LeadRow key={l.id} lead={l} now={now} />
+              ))}
+            </div>
+          ) : (
+            STAGES.map((s) => {
+              const members = leads.filter((l) => l.stage === s.value);
+              if (!members.length) return null;
+              return (
+                <StageSection
+                  key={s.value}
+                  stage={s.value}
+                  label={s.label}
+                  count={members.length}
+                  defaultOpen={Boolean(stage) || !['completed', 'lost', 'spam'].includes(s.value)}
+                >
+                  {members.map((l) => (
+                    <LeadRow key={l.id} lead={l} now={now} />
+                  ))}
+                </StageSection>
+              );
+            })
+          )}
         </div>
       )}
     </main>
@@ -247,7 +283,13 @@ function LeadRow({ lead, now }: { lead: BoardLead & { badges: Badge[] }; now: Da
           <>
             <strong>{formatCents(value.cents)}</strong>
             <span>
-              {value.basis === 'final' ? (lead.stage === 'completed' ? 'actual' : 'final') : value.basis === 'quote' ? 'quoted' : 'estimate'}
+              {value.basis === 'final'
+                ? lead.stage === 'completed'
+                  ? 'actual'
+                  : 'final'
+                : value.basis === 'quote'
+                  ? 'quoted'
+                  : 'estimate'}
             </span>
             {value.basis === 'final' && estimate !== null && estimate !== value.cents && (
               <span className="catering-row-estimate">Estimated {formatCents(estimate)}</span>

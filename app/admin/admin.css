@@ -548,8 +548,8 @@
   background-repeat: no-repeat; background-position: right 14px center;
 }
 
-/* Stage counts at a glance; each jumps to (and opens) its section. */
-.catering-stage-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 20px; }
+/* Stage chips under the filters: counts at a glance, and picking one filters the list. */
+.catering-stage-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 8px; }
 .catering-stage-chip {
   display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 6px 14px;
   border-radius: 999px; border: 1px solid var(--border-light); background: var(--bg-card);
@@ -558,6 +558,9 @@
 .catering-stage-chip strong { color: var(--text); font-size: 14px; }
 .catering-stage-chip:hover { border-color: var(--warm); color: var(--text); }
 .catering-stage-chip.is-empty { opacity: 0.55; }
+.catering-stage-chip.is-active { background: rgba(212, 160, 74, 0.14); border-color: var(--warm); color: var(--warm); opacity: 1; }
+.catering-stage-chip.is-active strong { color: var(--warm); }
+.catering-stage-chip.is-spam { margin-left: auto; }
 
 /* Collapsible stage sections */
 .catering-stage-group { margin-bottom: 20px; }
