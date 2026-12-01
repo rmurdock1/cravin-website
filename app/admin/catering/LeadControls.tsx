@@ -18,7 +18,7 @@ import { locations } from '@/lib/site-data';
 /** Submit a form to a server action without React's form-action reset, so a
  *  failed save never wipes what someone typed (same approach as Job Postings).
  *  `after` runs with the result, e.g. to close a panel or clear the box. */
-function useSubmit(
+export function useSubmit(
   fn: (prev: ActionState, fd: FormData) => Promise<ActionState>,
   after?: (res: ActionState, form: HTMLFormElement) => void
 ) {
@@ -39,7 +39,7 @@ function useSubmit(
 
 const centsToInput = (c: number | null) => (c === null ? '' : (c / 100).toFixed(c % 100 ? 2 : 0));
 
-function Status({ state }: { state: ActionState }) {
+export function Status({ state }: { state: ActionState }) {
   if (!state?.message) return null;
   return (
     <p className={state.ok ? 'admin-template-msg' : 'admin-error'} role="status">

@@ -24,7 +24,7 @@ interface Stats {
 }
 
 export default async function CustomersPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
-  const { supabase } = await requireCateringStaff();
+  const { supabase, profile } = await requireCateringStaff();
   const q = ((await searchParams).q ?? '').trim().slice(0, 100);
 
   let query = supabase
@@ -57,7 +57,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
       />
       <h1>Catering customers</h1>
       <p className="admin-hint">Everyone who has asked for catering, most recent request first.</p>
-      <CateringNav active="customers" />
+      <CateringNav active="customers" isOwner={profile.role === 'owner'} />
 
       <form className="catering-filters" method="get">
         <label className="catering-search">

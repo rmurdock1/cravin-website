@@ -6,7 +6,7 @@ import { NewLeadForm } from '../LeadControls';
 export const dynamic = 'force-dynamic';
 
 export default async function NewLeadPage() {
-  await requireCateringStaff();
+  const { profile } = await requireCateringStaff();
   return (
     <main className="admin-wrap catering-wrap">
       <AdminBreadcrumb
@@ -21,7 +21,7 @@ export default async function NewLeadPage() {
         For catering that came in by phone, in person, by email or through EZCater, so every order is
         counted in one place. Website requests are added automatically.
       </p>
-      <CateringNav active="new" />
+      <CateringNav active="new" isOwner={profile.role === 'owner'} />
       <NewLeadForm />
     </main>
   );

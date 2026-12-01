@@ -55,5 +55,24 @@ NETLIFY_AUTH_TOKEN=… NEXT_PUBLIC_SUPABASE_URL=… SUPABASE_SERVICE_ROLE_KEY=�
   node scripts/import-netlify-catering.mjs --dry-run
 ```
 
-Drop `--dry-run` to write. It is safe to re-run.
+Drop `--dry-run` to write. It is safe to re-run. With the keys in `.env.local`:
+`node --env-file=.env.local scripts/import-netlify-catering.mjs --dry-run`
+(`NEXT_PUBLIC_SUPABASE_URL` must be the base URL, without `/rest/v1`).
+`--skip-name "Name"` skips old test entries that don't start with `TEST-`.
+
+### Catering emails (Phase 2)
+
+- Sent through [Resend](https://resend.com) by `lib/mail.ts` (one function, so
+  the provider can be swapped). Needs `RESEND_API_KEY` in Netlify, and the
+  cravinjc.com domain verified in Resend. `MAIL_FROM` optionally overrides the
+  sender (default `catering@cravinjc.com`).
+- Nothing is sent until an Admin turns on **Send catering emails** at
+  `/admin/catering/settings` (setting `emails_enabled`, migration 0011).
+- New website lead: customer auto-reply (`standard`, `closed_date` or
+  `short_notice`) plus a staff alert. Wording lives in `lib/catering-emails.ts`.
+- `netlify/functions/catering-cron.mts` runs every 30 minutes on the production
+  deploy and calls `/api/catering/cron`: retries failed emails (3 tries),
+  sends reminders for leads still New at 1x and 2x the reply time while the
+  store is open, and at 8 am checks Netlify Forms against the database (only if
+  `NETLIFY_AUTH_TOKEN` is set in Netlify).
 
