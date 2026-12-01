@@ -154,6 +154,8 @@ export async function sendSampleEmails(): Promise<ActionState> {
     buildAutoReply({ ...sample, event_date: nextSunday }, customer, 'closed_date', now, []),
     buildAutoReply({ ...sample, event_date: plusDays(1) }, customer, 'short_notice', now, []),
     buildStaffAlert(sample, customer, 'standard', 'https://www.cravinjc.com/admin/catering', []),
+    buildAutoReply({ ...sample, location: null }, customer, 'standard', now, []),
+    buildStaffAlert({ ...sample, location: null }, customer, 'standard', 'https://www.cravinjc.com/admin/catering', []),
   ];
   const results = await Promise.all(
     emails.map((e) =>
@@ -162,5 +164,5 @@ export async function sendSampleEmails(): Promise<ActionState> {
   );
   const failed = results.find((r) => !r.ok);
   if (failed && !failed.ok) return { ok: false, message: `Could not send: ${failed.error}` };
-  return { ok: true, message: `Sent 4 sample emails to ${to}.` };
+  return { ok: true, message: `Sent ${emails.length} sample emails to ${to}.` };
 }

@@ -1,4 +1,4 @@
-import { locations } from '@/lib/site-data';
+import { brand, locations, socialLinks } from '@/lib/site-data';
 import {
   closureOn,
   formatDayLong,
@@ -143,19 +143,79 @@ export function summaryLines(lead: EmailLead, forStaff = false): string[] {
   return lines;
 }
 
-/** Plain text and simple HTML from paragraphs; a paragraph that is an array is a list. */
-function render(paragraphs: (string | string[])[]): { text: string; html: string } {
-  const text = paragraphs.map((p) => (Array.isArray(p) ? p.map((l) => `- ${l}`).join('\n') : p)).join('\n\n');
+// ---------- Branded layout ----------
+
+// Email-safe layout: tables, inline styles and bgcolor attributes, since many
+// mail apps ignore <style> blocks and CSS layout. Colors match the website.
+const C = {
+  dark: '#111110',
+  gold: '#D4A04A',
+  green: '#2A6B43',
+  page: '#F5F0E8',
+  card: '#FFFFFF',
+  text: '#2C2825',
+  muted: '#5A554E',
+  rule: '#E8E1D5',
+};
+const LOGO_URL = `${brand.domain}/img/logo-nav.png`;
+const SITE_LABEL = brand.domain.replace(/^https:\/\/(www\.)?/, '');
+
+/** Where to find us, for the customer footer. */
+function locationsFooter(): { text: string; html: string } {
+  const text = locations.map((l) => `${l.shortName}: ${l.fullAddress}, ${l.phoneFormatted}`).join('\n');
+  const cells = locations
+    .map(
+      (l) =>
+        `<td valign="top" width="33%" style="padding:0 6px;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;color:${C.muted}">` +
+        `<strong style="color:${C.text}">${escapeHtml(l.shortName)}</strong><br>${escapeHtml(l.address)}<br>` +
+        `<a href="tel:${l.phone}" style="color:${C.green};text-decoration:none">${escapeHtml(l.phoneFormatted)}</a></td>`
+    )
+    .join('');
+  return { text, html: `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>${cells}</tr></table>` };
+}
+
+/**
+ * Plain text and branded HTML from paragraphs; a paragraph that is an array is
+ * a list. Customer emails get the full footer (locations, website, social);
+ * staff emails get a slim one.
+ */
+function render(paragraphs: (string | string[])[], audience: 'customer' | 'staff' = 'customer'): { text: string; html: string } {
+  const body = paragraphs.map((p) => (Array.isArray(p) ? p.map((l) => `- ${l}`).join('\n') : p)).join('\n\n');
+  const foot = locationsFooter();
+  const text =
+    audience === 'customer'
+      ? `${body}\n\n--\n${brand.name}\n${foot.text}\n${SITE_LABEL}`
+      : `${body}\n\n--\n${brand.name} catering`;
+
+  const inner = paragraphs
+    .map((p) =>
+      Array.isArray(p)
+        ? `<ul style="padding-left:20px;margin:0 0 16px">${p.map((l) => `<li style="margin:0 0 4px">${escapeHtml(l)}</li>`).join('')}</ul>`
+        : `<p style="margin:0 0 16px">${escapeHtml(p).replace(/(https:\/\/[^\s<]+)/g, `<a href="$1" style="color:${C.green}">$1</a>`)}</p>`
+    )
+    .join('');
+
+  const footer =
+    audience === 'customer'
+      ? `<tr><td bgcolor="${C.card}" style="padding:20px 26px 24px;border-top:1px solid ${C.rule}">${foot.html}</td></tr>` +
+        `<tr><td align="center" style="padding:18px 20px 0;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.6;color:${C.muted}">` +
+        `<a href="${brand.domain}" style="color:${C.green};font-weight:bold;text-decoration:none">${SITE_LABEL}</a>` +
+        ` &nbsp;&middot;&nbsp; <a href="${socialLinks.instagram}" style="color:${C.muted}">Instagram</a>` +
+        ` &nbsp;&middot;&nbsp; <a href="${socialLinks.facebook}" style="color:${C.muted}">Facebook</a><br>` +
+        `${escapeHtml(brand.name)}, serving ${escapeHtml(brand.region)} since ${brand.foundedYear}</td></tr>`
+      : `<tr><td align="center" style="padding:14px 20px 0;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:${C.muted}">${escapeHtml(brand.name)} catering</td></tr>`;
+
+  const logoSize = audience === 'customer' ? { w: 88, h: 100 } : { w: 53, h: 60 };
   const html =
-    '<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#222;max-width:560px">' +
-    paragraphs
-      .map((p) =>
-        Array.isArray(p)
-          ? `<ul style="padding-left:20px;margin:0 0 16px">${p.map((l) => `<li>${escapeHtml(l)}</li>`).join('')}</ul>`
-          : `<p style="margin:0 0 16px">${escapeHtml(p).replace(/(https:\/\/[^\s<]+)/g, '<a href="$1">$1</a>')}</p>`
-      )
-      .join('') +
-    '</div>';
+    `<div style="margin:0;padding:0;background:${C.page}">` +
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${C.page}"><tr><td align="center" style="padding:24px 12px">` +
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px">` +
+    `<tr><td align="center" bgcolor="${C.dark}" style="padding:${audience === 'customer' ? '22px' : '14px'} 20px;border-radius:10px 10px 0 0">` +
+    `<a href="${brand.domain}"><img src="${LOGO_URL}" width="${logoSize.w}" height="${logoSize.h}" alt="${escapeHtml(brand.name)}" style="display:block;border:0;width:${logoSize.w}px;height:${logoSize.h}px"></a></td></tr>` +
+    `<tr><td bgcolor="${C.gold}" style="height:4px;line-height:4px;font-size:0">&nbsp;</td></tr>` +
+    `<tr><td bgcolor="${C.card}" style="padding:28px 26px 12px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:${C.text}">${inner}</td></tr>` +
+    footer +
+    `</table></td></tr></table></div>`;
   return { text, html };
 }
 
@@ -283,7 +343,7 @@ export function buildStaffAlert(
       summaryLines(lead, true),
       `The customer was sent the ${VARIANT_LABELS[variant]} automatic reply.`,
       `Open the lead: ${adminUrl}`,
-    ]),
+    ], 'staff'),
   };
 }
 
@@ -302,6 +362,6 @@ export function buildReminder(
       contactLines(customer),
       summaryLines(lead, true),
       `Open the lead: ${adminUrl}`,
-    ]),
+    ], 'staff'),
   };
 }

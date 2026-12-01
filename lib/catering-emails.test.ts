@@ -118,7 +118,7 @@ test('staff alert subject matches the spec and flags short notice and closed day
   const a = buildStaffAlert(lead({ event_date: '2026-12-03' }), customer, 'standard', url, []);
   assert.equal(a.subject, 'New catering lead: $699, Ossining, Thu Dec 3 (25 guests)');
   assert.match(a.text, /Open the lead: https:\/\/www\.cravinjc\.com\/admin\/catering\/lead-1/);
-  assert.match(a.html, /<a href="https:\/\/www\.cravinjc\.com\/admin\/catering\/lead-1">/);
+  assert.match(a.html, /<a href="https:\/\/www\.cravinjc\.com\/admin\/catering\/lead-1"[^>]*>/);
   const s = buildStaffAlert(lead({ location: null, cart: null, cart_total_cents: null, guest_count: null }), customer, 'short_notice', url, []);
   assert.equal(s.subject, 'Short notice. New catering lead: No location chosen, Thu Dec 10');
   assert.match(s.text, /did not choose a location/);
@@ -149,4 +149,12 @@ test('settings: alert recipients per location, and emails stay off unless switch
   assert.equal(s.emailsEnabled, false); // only a real JSON true turns emails on
   assert.equal(parseSettings([{ key: 'emails_enabled', value: true }]).emailsEnabled, true);
   assert.deepEqual(parseSettings(null).alertRecipients, { default: ['catering@cravinjc.com'] });
+});
+
+test('customer emails carry the Cravin header and every location in the footer', () => {
+  const e = buildAutoReply(lead({ location: null }), customer, 'standard', new Date('2026-12-01T15:00:00Z'), []);
+  assert.match(e.html, /img src="https:\/\/www\.cravinjc\.com\/img\/logo-nav\.png"/);
+  for (const name of ['Ossining', 'White Plains', 'Mount Vernon']) assert.ok(e.text.includes(`${name}: `), name);
+  assert.ok(e.text.includes('cravinjc.com'));
+  assert.ok(!/\u2014|\u2013/.test(e.text), 'no dashes in customer copy');
 });
