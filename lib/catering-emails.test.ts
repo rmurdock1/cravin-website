@@ -159,3 +159,12 @@ test('customer emails carry the Cravin header and every location in the footer',
   assert.ok(e.text.includes('cravinjc.com'));
   assert.ok(!/\u2014|\u2013/.test(e.text), 'no dashes in customer copy');
 });
+
+test('footer links every store to Google Maps by name and the sign-off is warm', () => {
+  const e = buildAutoReply(lead({ location: 'ossining' }), customer, 'standard', new Date('2026-12-01T15:00:00Z'), []);
+  for (const q of ['109%20Main%20Street', '74%20Mamaroneck%20Ave', '529%20Gramatan%20Ave']) {
+    assert.ok(e.html.includes(`https://www.google.com/maps/search/?api=1&query=Cravin%20Jamaican%20Cuisine%20${q}`), q);
+  }
+  assert.match(e.text, /Looking forward to serving you,\nThe Cravin Family/);
+  assert.match(e.html, /Looking forward to serving you,<br>The Cravin Family/);
+});
