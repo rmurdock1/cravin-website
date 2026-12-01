@@ -244,7 +244,13 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
 
       <section className="admin-applicant-block">
         <h2>Stage</h2>
-        <StageButtons id={lead.id} stage={lead.stage} quotedCents={lead.quoted_cents} />
+        <StageButtons
+          id={lead.id}
+          stage={lead.stage}
+          quotedCents={lead.quoted_cents}
+          finalCents={lead.final_cents}
+          estimateCents={lead.quoted_cents ?? lead.cart_total_cents}
+        />
         {lead.auto_reply_sent_at && variantLabel && (
           <p className="admin-hint catering-gap">
             Automatic reply ({variantLabel}) sent {formatDateTime(lead.auto_reply_sent_at)}.

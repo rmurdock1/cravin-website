@@ -113,11 +113,15 @@ export function chooseVariant(
   return 'standard';
 }
 
-/** "call our Ossining location at (914) 432-7776" or every store when none was chosen. */
-function callPhrase(location: string | null): string {
+/**
+ * How to reach us by phone. With a store: "call our Ossining location at (914) 432-7776".
+ * With no store chosen, the phrase ends in a colon and every store follows as a list,
+ * so each number is easy to read and tap.
+ */
+function callTo(location: string | null): { phrase: string; list: string[] | null } {
   const s = store(location);
-  if (s) return `call our ${s.shortName} location at ${s.phoneFormatted}`;
-  return `call any of our locations: ${locations.map((l) => `${l.shortName} at ${l.phoneFormatted}`).join(', ')}`;
+  if (s) return { phrase: `call our ${s.shortName} location at ${s.phoneFormatted}.`, list: null };
+  return { phrase: 'call any of our locations:', list: locations.map((l) => `${l.shortName}: ${l.phoneFormatted}`) };
 }
 
 /** What the customer asked for, one line each. */
@@ -160,6 +164,13 @@ const C = {
 const LOGO_URL = `${brand.domain}/img/logo-nav.png`;
 const SITE_LABEL = brand.domain.replace(/^https:\/\/(www\.)?/, '');
 
+/** Web links and US phone numbers ("(914) 432-7776") become tappable links. Input is already escaped. */
+function linkify(html: string): string {
+  return html
+    .replace(/(https:\/\/[^\s<]+)/g, `<a href="$1" style="color:${C.green}">$1</a>`)
+    .replace(/\((\d{3})\) (\d{3})-(\d{4})/g, `<a href="tel:+1$1$2$3" style="color:${C.green};text-decoration:none;font-weight:bold">($1) $2-$3</a>`);
+}
+
 /** Where to find us, for the customer footer. */
 function locationsFooter(): { text: string; html: string } {
   const text = locations.map((l) => `${l.shortName}: ${l.fullAddress}, ${l.phoneFormatted}`).join('\n');
@@ -190,8 +201,8 @@ function render(paragraphs: (string | string[])[], audience: 'customer' | 'staff
   const inner = paragraphs
     .map((p) =>
       Array.isArray(p)
-        ? `<ul style="padding-left:20px;margin:0 0 16px">${p.map((l) => `<li style="margin:0 0 4px">${escapeHtml(l)}</li>`).join('')}</ul>`
-        : `<p style="margin:0 0 16px">${escapeHtml(p).replace(/(https:\/\/[^\s<]+)/g, `<a href="$1" style="color:${C.green}">$1</a>`)}</p>`
+        ? `<ul style="padding-left:20px;margin:0 0 16px">${p.map((l) => `<li style="margin:0 0 4px">${linkify(escapeHtml(l))}</li>`).join('')}</ul>`
+        : `<p style="margin:0 0 16px">${linkify(escapeHtml(p))}</p>`
     )
     .join('');
 
@@ -202,7 +213,7 @@ function render(paragraphs: (string | string[])[], audience: 'customer' | 'staff
         `<a href="${brand.domain}" style="color:${C.green};font-weight:bold;text-decoration:none">${SITE_LABEL}</a>` +
         ` &nbsp;&middot;&nbsp; <a href="${socialLinks.instagram}" style="color:${C.muted}">Instagram</a>` +
         ` &nbsp;&middot;&nbsp; <a href="${socialLinks.facebook}" style="color:${C.muted}">Facebook</a><br>` +
-        `${escapeHtml(brand.name)}, serving ${escapeHtml(brand.region)} since ${brand.foundedYear}</td></tr>`
+        `${escapeHtml(brand.name)}, serving authentic Jamaican food since ${brand.foundedYear}</td></tr>`
       : `<tr><td align="center" style="padding:14px 20px 0;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:${C.muted}">${escapeHtml(brand.name)} catering</td></tr>`;
 
   const logoSize = audience === 'customer' ? { w: 88, h: 100 } : { w: 53, h: 60 };
@@ -256,12 +267,21 @@ export function buildAutoReply(
   }
 
   if (variant === 'short_notice' && date) {
+    const c = callTo(lead.location);
     const call = isClosedNow
-      ? `Your event is coming up soon, so the fastest way to get an answer is to call. We are closed right now and open again ${nextOpening(lead.location, now, closures)}. Please ${callPhrase(lead.location)}.`
-      : `Your event is coming up soon, so the fastest way to get an answer is to ${callPhrase(lead.location)}.`;
+      ? `Your event is coming up soon, so the fastest way to get an answer is to call. We are closed right now and open again ${nextOpening(lead.location, now, closures)}. Please ${c.phrase}`
+      : `Your event is coming up soon, so the fastest way to get an answer is to ${c.phrase}`;
+    const emailToo = `We will also reply by email by ${replyBy}.`;
     return {
       subject: `Your catering request for ${date}`,
-      ...render([hi, `Thanks for reaching out! ${call} We will also reply by email by ${replyBy}.`, 'Here is what you sent us:', summary, sign]),
+      ...render([
+        hi,
+        c.list ? `Thanks for reaching out! ${call}` : `Thanks for reaching out! ${call} ${emailToo}`,
+        ...(c.list ? [c.list, emailToo] : []),
+        'Here is what you sent us:',
+        summary,
+        sign,
+      ]),
     };
   }
 
@@ -272,6 +292,7 @@ export function buildAutoReply(
     lead.guest_count ? ` for ${lead.guest_count} guests` : '',
     '.',
   ].join('');
+  const call = callTo(lead.location);
   const when = isClosedNow
     ? `We are closed right now, and a member of our team will get back to you by ${replyBy}.`
     : `A member of our team will get back to you by ${replyBy}.`;
@@ -280,7 +301,8 @@ export function buildAutoReply(
     ...render([
       hi,
       `Thanks for reaching out to Cravin! ${what}`,
-      `${when} If you need us sooner, ${callPhrase(lead.location)}.`,
+      `${when} If you need us sooner, ${call.phrase}`,
+      ...(call.list ? [call.list] : []),
       'Here is what you sent us:',
       summary,
       sign,

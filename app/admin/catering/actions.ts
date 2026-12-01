@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { requireCateringStaff } from '@/lib/admin-auth';
+import { requireCateringStaff, requireOwner } from '@/lib/admin-auth';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { logCateringAudit } from '@/lib/catering-server';
 import { findOrCreateCustomer, normalizeEmail, normalizePhone } from '@/lib/catering-customers';
@@ -82,8 +82,8 @@ async function moveStage(
   return { ok: true, message: `Moved to ${labelOf(STAGES, to)}.` };
 }
 
-/** Stage buttons. Quoted needs an amount, Confirmed defaults the final amount to
- *  the quote, Lost needs a reason. */
+/** Stage buttons. Quoted needs an amount; Confirmed and Completed take the final
+ *  (actual) amount and default it to the quote; Lost needs a reason. */
 export async function changeStage(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const ctx = await requireCateringStaff();
   const leadId = String(fd.get('id') ?? '');
@@ -96,7 +96,7 @@ export async function changeStage(_prev: ActionState, fd: FormData): Promise<Act
     if (quoted === null) return { ok: false, message: 'Enter the quote amount.' };
     extra.quoted_cents = quoted;
   }
-  if (to === 'confirmed') {
+  if (to === 'confirmed' || to === 'completed') {
     const final = dollarsToCents(str(fd, 'final', 20));
     if (final !== null) {
       extra.final_cents = final;
@@ -310,4 +310,31 @@ export async function saveCustomer(_prev: ActionState, fd: FormData): Promise<Ac
   revalidatePath(`/admin/catering/customers/${id}`);
   revalidatePath('/admin/catering/customers');
   return { ok: true, message: 'Saved.' };
+}
+
+/**
+ * Permanently deletes a customer and every catering request from them (their
+ * timelines go with the requests). Admins only. For people who were never real
+ * customers, or who ask to be removed. Marking a request Spam is the gentler
+ * option: it hides the person from the customer list without deleting anything.
+ */
+export async function deleteCustomer(id: string): Promise<ActionState> {
+  const ctx = await requireOwner();
+  const admin = createAdminClient();
+  const { data: customer } = await admin.from('catering_customers').select('id').eq('id', id).maybeSingle();
+  if (!customer) return { ok: false, message: 'That customer no longer exists.' };
+
+  const { data: leads, error: leadErr } = await admin.from('catering_leads').delete().eq('customer_id', id).select('id, stage');
+  if (leadErr) return { ok: false, message: leadErr.message };
+  const { error } = await admin.from('catering_customers').delete().eq('id', id);
+  if (error) return { ok: false, message: error.message };
+
+  // No name or contact details in the audit entry: the point of deleting is that they are gone.
+  await logCateringAudit(ctx.user, 'catering_customer_delete', 'catering_customer', id, {
+    requests_deleted: leads?.length ?? 0,
+    stages: (leads ?? []).map((l) => l.stage),
+  });
+  refresh();
+  revalidatePath('/admin/catering/customers');
+  redirect('/admin/catering/customers?deleted=1');
 }
