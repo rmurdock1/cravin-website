@@ -5,6 +5,7 @@ import {
   addNote,
   changeStage,
   createManualLead,
+  deleteCustomer,
   logCall,
   markContacted,
   saveCustomer,
@@ -102,16 +103,21 @@ export function StageButtons({
   id,
   stage,
   quotedCents,
+  finalCents = null,
+  estimateCents = null,
 }: {
   id: string;
   stage: Stage;
   quotedCents: number | null;
+  finalCents?: number | null;
+  /** The quote, or the website cart total when there is no quote. */
+  estimateCents?: number | null;
 }) {
   const [target, setTarget] = useState<Stage | null>(null);
   const [state, onSubmit, pending] = useSubmit(changeStage, (res) => {
     if (res?.ok) setTarget(null);
   });
-  const needsForm = (s: Stage) => s === 'quoted' || s === 'confirmed' || s === 'lost';
+  const needsForm = (s: Stage) => s === 'quoted' || s === 'confirmed' || s === 'completed' || s === 'lost';
 
   return (
     <div className="catering-stages">
@@ -147,6 +153,18 @@ export function StageButtons({
             <label>
               Final amount ($)
               <input name="final" inputMode="decimal" placeholder={quotedCents !== null ? `Defaults to the quote` : 'Optional'} />
+            </label>
+          )}
+          {target === 'completed' && (
+            <label>
+              Actual amount charged ($)
+              <input
+                name="final"
+                inputMode="decimal"
+                defaultValue={centsToInput(finalCents ?? estimateCents)}
+                placeholder="What the customer paid"
+              />
+              <span className="admin-hint">Used for the booked and actual totals on the board.</span>
             </label>
           )}
           {target === 'lost' && (
@@ -503,5 +521,28 @@ export function NewLeadForm() {
         </button>
       </div>
     </form>
+  );
+}
+
+/** Admins only: permanently delete a customer and their requests, after a confirm. */
+export function DeleteCustomerButton({ id, name, requests }: { id: string; name: string; requests: number }) {
+  const [pending, startTransition] = useTransition();
+  const [state, setState] = useState<ActionState>(null);
+  return (
+    <div className="catering-quick-row">
+      <button
+        type="button"
+        className="btn btn-outline catering-danger"
+        disabled={pending}
+        onClick={() => {
+          const what = requests ? ` and their ${requests} catering request${requests === 1 ? '' : 's'}` : '';
+          if (!window.confirm(`Permanently delete ${name}${what}? This cannot be undone.`)) return;
+          startTransition(async () => setState(await deleteCustomer(id)));
+        }}
+      >
+        {pending ? 'Deleting…' : 'Delete customer'}
+      </button>
+      <Status state={state} />
+    </div>
   );
 }

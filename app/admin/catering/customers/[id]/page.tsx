@@ -12,7 +12,7 @@ import {
   locationLabel,
   type Stage,
 } from '@/lib/catering';
-import { CustomerForm } from '../../LeadControls';
+import { CustomerForm, DeleteCustomerButton } from '../../LeadControls';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,7 +30,7 @@ interface CustomerLead {
 
 export default async function CustomerPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { supabase } = await requireCateringStaff();
+  const { supabase, profile } = await requireCateringStaff();
 
   const [{ data: customer }, { data: leadRows }, { data: stats }] = await Promise.all([
     supabase.from('catering_customers').select('*').eq('id', id).single(),
@@ -135,6 +135,18 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
         <h2>Contact details and notes</h2>
         <CustomerForm customer={customer} />
       </section>
+
+      {profile.role === 'owner' && (
+        <section className="admin-applicant-block">
+          <h2>Delete customer</h2>
+          <p className="admin-hint">
+            Permanently removes {customer.full_name} and all of their catering requests. Use it for people who were never real customers or who
+            ask to be removed. To just get a request off the board, mark it Spam instead: a customer whose requests are all spam is hidden from
+            the customer list.
+          </p>
+          <DeleteCustomerButton id={customer.id} name={customer.full_name} requests={leads.length} />
+        </section>
+      )}
     </main>
   );
 }

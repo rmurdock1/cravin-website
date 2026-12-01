@@ -18,6 +18,7 @@ import {
 } from '@/lib/catering';
 import { CateringNav } from './CateringNav';
 import { BadgeList } from './BadgeList';
+import { StageSection } from './StageSection';
 
 export const dynamic = 'force-dynamic';
 
@@ -63,7 +64,11 @@ export default async function CateringBoardPage({ searchParams }: { searchParams
   if (sp.from) query = query.gte('event_date', sp.from);
   if (sp.to) query = query.lte('event_date', sp.to);
 
-  const [{ data, error }, rules] = await Promise.all([query, loadCateringRules(supabase)]);
+  const [{ data, error }, rules, { count: spamCount }] = await Promise.all([
+    query,
+    loadCateringRules(supabase),
+    supabase.from('catering_leads').select('id', { count: 'exact', head: true }).eq('stage', 'spam'),
+  ]);
   const now = new Date();
   const all = ((data ?? []) as unknown as BoardLead[]).map((l) => ({
     ...l,
@@ -76,6 +81,12 @@ export default async function CateringBoardPage({ searchParams }: { searchParams
   const pipeline = all
     .filter((l) => l.stage === 'new' || l.stage === 'contacted' || l.stage === 'quoted')
     .reduce((sum, l) => sum + (l.quoted_cents ?? l.cart_total_cents ?? 0), 0);
+  // Booked = confirmed + completed. Actual is the final amount; the estimate is
+  // what we expected going in (the quote, or the website cart).
+  const won = all.filter((l) => l.stage === 'confirmed' || l.stage === 'completed');
+  const bookedActual = won.reduce((sum, l) => sum + (l.final_cents ?? l.quoted_cents ?? l.cart_total_cents ?? 0), 0);
+  const bookedEstimate = won.reduce((sum, l) => sum + (l.quoted_cents ?? l.cart_total_cents ?? 0), 0);
+  const stageCounts = new Map(STAGES.map((s) => [s.value, all.filter((l) => l.stage === s.value).length]));
   const today = nyParts(now).ymd;
   const twoWeeks = addDays(today, 14);
   const upcoming = all.filter(
@@ -105,10 +116,31 @@ export default async function CateringBoardPage({ searchParams }: { searchParams
           <span className="admin-stat-label">Open pipeline</span>
         </div>
         <div className="admin-stat">
+          <span className="admin-stat-num">{formatCents(bookedActual) || '$0'}</span>
+          <span className="admin-stat-label">Booked, actual</span>
+          {bookedEstimate !== bookedActual && bookedEstimate > 0 && (
+            <span className="catering-stat-sub">Estimated {formatCents(bookedEstimate)}</span>
+          )}
+        </div>
+        <div className="admin-stat">
           <span className="admin-stat-num">{upcoming}</span>
           <span className="admin-stat-label">Events next 14 days</span>
         </div>
       </div>
+
+      <nav className="catering-stage-chips" aria-label="Leads by stage">
+        {STAGES.filter((s) => s.value !== 'spam').map((s) => {
+          const n = stageCounts.get(s.value) ?? 0;
+          return (
+            <a key={s.value} href={`#stage-${s.value}`} className={`catering-stage-chip${n ? '' : ' is-empty'}`}>
+              {s.label} <strong>{n}</strong>
+            </a>
+          );
+        })}
+        <Link href="/admin/catering?stage=spam&location=all" className={`catering-stage-chip${spamCount ? '' : ' is-empty'}`}>
+          Spam <strong>{spamCount ?? 0}</strong>
+        </Link>
+      </nav>
 
       <form className="catering-filters" method="get">
         <label>
@@ -174,16 +206,17 @@ export default async function CateringBoardPage({ searchParams }: { searchParams
             const members = leads.filter((l) => l.stage === s.value);
             if (!members.length) return null;
             return (
-              <section key={s.value} className="admin-staff-group">
-                <h2 className="admin-group-heading">
-                  {s.label} <span className="admin-group-count">{members.length}</span>
-                </h2>
-                <div className="admin-list">
-                  {members.map((l) => (
-                    <LeadRow key={l.id} lead={l} now={now} />
-                  ))}
-                </div>
-              </section>
+              <StageSection
+                key={s.value}
+                stage={s.value}
+                label={s.label}
+                count={members.length}
+                defaultOpen={Boolean(sp.stage) || !['completed', 'lost', 'spam'].includes(s.value)}
+              >
+                {members.map((l) => (
+                  <LeadRow key={l.id} lead={l} now={now} />
+                ))}
+              </StageSection>
             );
           })}
         </div>
@@ -194,6 +227,7 @@ export default async function CateringBoardPage({ searchParams }: { searchParams
 
 function LeadRow({ lead, now }: { lead: BoardLead & { badges: Badge[] }; now: Date }) {
   const value = leadValueCents(lead);
+  const estimate = lead.quoted_cents ?? lead.cart_total_cents;
   return (
     <Link href={`/admin/catering/${lead.id}`} className="admin-list-row admin-list-link catering-row">
       <div className="admin-list-main">
@@ -212,7 +246,12 @@ function LeadRow({ lead, now }: { lead: BoardLead & { badges: Badge[] }; now: Da
         {value ? (
           <>
             <strong>{formatCents(value.cents)}</strong>
-            <span>{value.basis === 'final' ? 'final' : value.basis === 'quote' ? 'quoted' : 'cart'}</span>
+            <span>
+              {value.basis === 'final' ? (lead.stage === 'completed' ? 'actual' : 'final') : value.basis === 'quote' ? 'quoted' : 'estimate'}
+            </span>
+            {value.basis === 'final' && estimate !== null && estimate !== value.cents && (
+              <span className="catering-row-estimate">Estimated {formatCents(estimate)}</span>
+            )}
           </>
         ) : (
           <span>No price yet</span>

@@ -82,7 +82,8 @@ test('an event inside the minimum notice gets the short notice reply', () => {
   assert.equal(chooseVariant(lead({ event_date: '2026-11-20' }), now, settings, closures), 'standard');
 
   const email = buildAutoReply(lead({ event_date: '2026-12-02', location: null }), customer, 'short_notice', now, closures);
-  assert.match(email.text, /call any of our locations: Ossining at \(914\) 432-7776, White Plains at/);
+  assert.match(email.text, /call any of our locations:\n\n- Ossining: \(914\) 432-7776\n- White Plains: \(914\) 358-5111\n- Mount Vernon: /);
+  assert.match(email.html, /<li[^>]*>Ossining: <a href="tel:\+19144327776"/);
   assert.match(email.text, /We will also reply by email by Wednesday, Dec 2\./);
 });
 
