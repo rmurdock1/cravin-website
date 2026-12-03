@@ -399,3 +399,22 @@ export async function markVerified(leadId: string): Promise<ActionState> {
   refresh(leadId);
   return { ok: true, message: 'Marked as verified. Its amounts now count in the totals.' };
 }
+
+/** Marks the old orders ticked on the board as verified, one timeline entry each. */
+export async function bulkMarkVerified(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  const ctx = await requireCateringStaff();
+  const ids = [...new Set(fd.getAll('ids').map(String).filter(isUuid))];
+  if (!ids.length) return { ok: false, message: 'Tick at least one request first.' };
+  if (ids.length > BULK_MAX) return { ok: false, message: `Verify at most ${BULK_MAX} at a time.` };
+
+  const { data: leads, error } = await ctx.supabase.from('catering_leads').select('id').in('id', ids).eq('not_verified', true);
+  if (error) return { ok: false, message: error.message };
+  const todo = (leads ?? []).map((l) => l.id as string);
+  if (!todo.length) return { ok: true, message: 'Already verified.' };
+
+  const { error: upErr } = await ctx.supabase.from('catering_leads').update({ not_verified: false }).in('id', todo);
+  if (upErr) return { ok: false, message: upErr.message };
+  for (const id of todo) await recordChanges(ctx, id, { not_verified: true }, { not_verified: false });
+  refresh();
+  return { ok: true, message: `Marked ${todo.length} as verified. Their amounts now count in the totals.` };
+}

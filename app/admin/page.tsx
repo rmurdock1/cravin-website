@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { ThemeToggle } from '@/components/layout/ThemeToggle';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { SignOutButton } from '@/components/admin/SignOutButton';
@@ -73,6 +74,7 @@ export default async function AdminHome() {
             </svg>
             Getting Started guide
           </Link>
+          <ThemeToggle />
           <SignOutButton />
         </div>
       </header>

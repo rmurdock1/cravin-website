@@ -14,15 +14,16 @@ import {
   formatEventDate,
   labelOf,
   leadBadges,
-  leadValueCents,
   locationLabel,
   type Stage,
 } from '@/lib/catering';
 import type { CartLine } from '@/lib/catering-pricing';
-import { VARIANT_LABELS } from '@/lib/catering-emails';
+import { VARIANT_LABELS, firstName } from '@/lib/catering-emails';
 import { BadgeList } from '../BadgeList';
-import { DealForm, DetailsForm, NoteForm, QuickActions, StageButtons } from '../LeadControls';
-import { NotVerifiedBanner } from '../BulkBar';
+import type { Badge } from '@/lib/catering';
+import { DealForm, DetailsForm, StageButtons } from '../LeadControls';
+import { VerifyButton } from '../Selection';
+import { ActivityFeed, Composer, OrderActions, type FeedItem, type FeedKind } from '../OrderControls';
 
 export const dynamic = 'force-dynamic';
 
@@ -59,7 +60,17 @@ interface LeadDetail {
     email: string | null;
     phone: string | null;
     company: string | null;
+    marketing_opt_in: boolean;
+    created_at: string;
   } | null;
+}
+
+interface SiblingOrder {
+  id: string;
+  stage: Stage;
+  event_date: string | null;
+  guest_count: number | null;
+  created_at: string;
 }
 
 interface TimelineEvent {
@@ -76,13 +87,72 @@ interface TimelineEvent {
 // hooks/useCateringCart is a client module, so its sizeLabel can't be called here.
 const sizeLabel = (size: string) => (size === 'half' ? 'Half Pan' : size === 'full' ? 'Full Pan' : '');
 
-function Detail({ label, value }: { label: string; value: React.ReactNode }) {
+function Detail({ label, value, empty = 'Not given' }: { label: string; value: React.ReactNode; empty?: string }) {
   return (
-    <div className="admin-detail">
-      <span className="admin-detail-label">{label}</span>
-      <span className="admin-detail-value">{value || '—'}</span>
+    <div className="order-field">
+      <span className="order-field-label">{label}</span>
+      <span className="order-field-value">{value || value === 0 ? value : <span className="order-dim">{empty}</span>}</span>
     </div>
   );
+}
+
+function Line({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="order-line">
+      <span>{label}</span>
+      <span>{children}</span>
+    </div>
+  );
+}
+
+const shortDate = (iso: string) =>
+  new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' });
+
+const FEED_KIND: Record<string, FeedKind> = {
+  note: 'note',
+  call_logged: 'call',
+  email_sent: 'email',
+  alert_sent: 'email',
+};
+
+/** The one thing to do next on this order, in plain words. Rule-based for now;
+ *  the email and phone review will add to this later. */
+function nextStep(
+  lead: { stage: Stage; not_verified: boolean; event_date: string | null; payment_status: string; quoted_cents: number | null },
+  badges: Badge[],
+  name: string,
+  today: string,
+): { title: string; text: string } | null {
+  if (lead.not_verified) {
+    return {
+      title: 'Check this old order',
+      text: 'It came in before the new system, so its stage and amounts have not been checked. Compare it with the invoice or the email thread, fix the stage and amounts, then mark it verified.',
+    };
+  }
+  const overdue = badges.some((b) => b.kind === 'needs-reply');
+  switch (lead.stage) {
+    case 'new':
+      return {
+        title: overdue ? `Reply to ${name} now` : `Reach out to ${name}`,
+        text: `${overdue ? 'This request has waited longer than your reply time. ' : ''}Call, text or email them, then press Mark contacted. Logging a call also marks it contacted.`,
+      };
+    case 'contacted':
+      return { title: 'Send a quote', text: 'Once you have sent a price, move this to Quoted and enter the amount.' };
+    case 'quoted':
+      return {
+        title: `Follow up with ${name}`,
+        text: 'Check whether they want to go ahead. When they agree, move this to Confirmed. If they say no, move it to Lost with the reason.',
+      };
+    case 'confirmed':
+      if (lead.event_date && lead.event_date < today) {
+        return { title: 'Close this order', text: 'The event has passed. Move it to Completed with the amount charged.' };
+      }
+      return lead.payment_status === 'paid'
+        ? { title: 'Ready for the event', text: 'Confirmed and paid. Nothing to do until the event.' }
+        : { title: 'Collect payment', text: 'Confirmed but not marked paid. Update the payment once the deposit or full amount comes in.' };
+    default:
+      return null;
+  }
 }
 
 const FIELD_LABELS: Record<string, string> = {
@@ -152,7 +222,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
   const [{ data }, { data: eventRows }, rules, staff] = await Promise.all([
     supabase
       .from('catering_leads')
-      .select('*, customer:catering_customers(id, full_name, email, phone, company)')
+      .select('*, customer:catering_customers(id, full_name, email, phone, company, marketing_opt_in, created_at)')
       .eq('id', id)
       .single(),
     supabase.from('catering_lead_events').select('*').eq('lead_id', id).order('created_at', { ascending: false }),
@@ -161,13 +231,32 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
   ]);
   if (!data) notFound();
   const lead = data as unknown as LeadDetail;
+  const c = lead.customer;
+
+  // Every order from this customer, for the switcher and the customer card.
+  const [{ data: siblingRows }, { data: stats }] = c
+    ? await Promise.all([
+        supabase
+          .from('catering_leads')
+          .select('id, stage, event_date, guest_count, created_at')
+          .eq('customer_id', c.id)
+          .neq('stage', 'spam')
+          .order('created_at', { ascending: false }),
+        supabase.from('catering_customer_stats').select('*').eq('customer_id', c.id).maybeSingle(),
+      ])
+    : [{ data: [] }, { data: null }];
+  const siblings = (siblingRows ?? []) as SiblingOrder[];
+  const orders = siblings.some((o) => o.id === lead.id) ? siblings : [lead as SiblingOrder, ...siblings];
+  const isLatest = orders[0]?.id === lead.id;
+  const previous = orders.find((o) => o.id !== lead.id);
+
   const events = (eventRows ?? []) as TimelineEvent[];
   const names = new Map(staff.map((s) => [s.id, s.name]));
-  const badges = leadBadges(lead, new Date(), rules.settings, rules.closures);
-  const value = leadValueCents(lead);
-  const c = lead.customer;
-  const phoneHref = c?.phone?.replace(/[^\d+]/g, '');
+  const now = new Date();
+  const badges = leadBadges(lead, now, rules.settings, rules.closures);
   const name = c?.full_name ?? 'Unknown customer';
+  const first = c ? firstName(c.full_name) : 'the customer';
+  const step = nextStep(lead, badges, first, new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' }));
   const autoReplyFailed =
     Boolean(lead.auto_reply_variant) &&
     !lead.auto_reply_sent_at &&
@@ -176,32 +265,62 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
   const lostReason = lead.lost_reason
     ? lead.lost_reason.replace(/^([a-z_]+)/, (m) => labelOf(LOST_REASONS, m))
     : null;
+  const extraFlags = [
+    ...(lead.not_verified ? [{ key: 'old', label: 'Old order, not verified' }] : []),
+    ...(lead.stage === 'lost' && lostReason ? [{ key: 'lost', label: `Lost: ${lostReason}` }] : []),
+  ];
+  const orderTitle = isLatest ? 'Recent order' : `${labelOf(STAGES, lead.stage)} order`;
+  const feed: FeedItem[] = events.map((e) => ({
+    id: e.id,
+    kind: FEED_KIND[e.type] ?? 'change',
+    type: TYPE_LABELS[e.type] ?? e.type,
+    when: formatDateTime(e.created_at),
+    who: e.actor_id ? names.get(e.actor_id) ?? 'Staff' : 'System',
+    text: describeEvent(e, names),
+    failed: (e.metadata as { status?: string } | null)?.status === 'failed',
+  }));
+  // Imported customers were created on import day; their first order is older.
+  const firstOrder = orders[orders.length - 1]?.created_at;
+  const customerSince = c && firstOrder && firstOrder < c.created_at ? firstOrder : (c?.created_at ?? lead.created_at);
+  const money = (cents: number | null) => (cents === null ? null : formatCents(cents) || '$0');
 
   return (
-    <main className="admin-wrap catering-wrap">
+    <main className="admin-wrap catering-wrap order-page">
       <AdminBreadcrumb
         trail={[
           { label: 'Admin', href: '/admin' },
           { label: 'Catering', href: '/admin/catering' },
+          ...(c ? [{ label: 'Customers', href: '/admin/catering/customers' }] : []),
           { label: name },
         ]}
       />
-      <Link href="/admin/catering" className="admin-back-link">
-        ← Back to leads
-      </Link>
 
-      <div className="admin-page-head">
-        <div>
-          <h1>{name}</h1>
-          <p className="admin-hint">
-            <span className={`catering-stage-pill stage-${lead.stage}`}>{labelOf(STAGES, lead.stage)}</span>{' '}
-            {labelOf(SOURCES, lead.source)} · Received {formatDateTime(lead.created_at)}
-            {value ? ` · ${formatCents(value.cents)} ${value.basis === 'cart' ? 'cart' : value.basis === 'quote' ? 'quoted' : 'final'}` : ''}
-          </p>
-          {badges.length > 0 && <BadgeList badges={badges} />}
-          {lead.stage === 'lost' && lostReason && <p className="admin-hint">Lost: {lostReason}</p>}
+      <header className="order-head">
+        <div className="order-head-row">
+          <div className="order-who">
+            <h1>
+              {name}
+              <span className={`catering-stage-pill stage-${lead.stage}`}>{labelOf(STAGES, lead.stage)}</span>
+            </h1>
+            <p className="order-contact">
+              {c?.company && <span>{c.company}</span>}
+              {c?.email ? <a href={`mailto:${c.email}`}>{c.email}</a> : <span className="order-dim">No email on file</span>}
+              {c?.phone ? <a href={`tel:${c.phone.replace(/[^\d+]/g, '')}`}>{c.phone}</a> : <span className="order-dim">No phone on file</span>}
+            </p>
+          </div>
+          <OrderActions id={lead.id} stage={lead.stage} email={c?.email ?? null} phone={c?.phone ?? null} />
         </div>
-      </div>
+        <div className="order-status">
+          <StageButtons
+            id={lead.id}
+            stage={lead.stage}
+            quotedCents={lead.quoted_cents}
+            finalCents={lead.final_cents}
+            estimateCents={lead.quoted_cents ?? lead.cart_total_cents}
+          />
+          {(badges.length > 0 || extraFlags.length > 0) && <BadgeList badges={badges} extra={extraFlags} />}
+        </div>
+      </header>
 
       {autoReplyFailed && (
         <p className="admin-error catering-email-warning" role="alert">
@@ -210,170 +329,190 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
         </p>
       )}
 
-      {lead.not_verified && <NotVerifiedBanner id={lead.id} />}
-
-      <QuickActions id={lead.id} stage={lead.stage} />
-
-      <section className="admin-applicant-block">
-        <h2>Customer</h2>
-        {c ? (
-          <>
-            <div className="catering-contact">
-              {c.phone && (
-                <a className="btn btn-outline" href={`tel:${phoneHref}`}>
-                  Call
-                </a>
-              )}
-              {c.phone && (
-                <a className="btn btn-outline" href={`sms:${phoneHref}`}>
-                  Text
-                </a>
-              )}
-              {c.email && (
-                <a className="btn btn-outline" href={`mailto:${c.email}`}>
-                  Email
-                </a>
-              )}
-            </div>
-            <div className="catering-detail-grid">
-              <Detail label="Name" value={<Link href={`/admin/catering/customers/${c.id}`}>{c.full_name}</Link>} />
-              <Detail label="Company" value={c.company} />
-              <Detail label="Email" value={c.email && <a href={`mailto:${c.email}`}>{c.email}</a>} />
-              <Detail label="Phone" value={c.phone && <a href={`tel:${phoneHref}`}>{c.phone}</a>} />
-            </div>
-          </>
-        ) : (
-          <p className="admin-hint">Customer record not found.</p>
-        )}
-      </section>
-
-      <section className="admin-applicant-block">
-        <h2>Stage</h2>
-        <StageButtons
-          id={lead.id}
-          stage={lead.stage}
-          quotedCents={lead.quoted_cents}
-          finalCents={lead.final_cents}
-          estimateCents={lead.quoted_cents ?? lead.cart_total_cents}
-        />
-        {lead.auto_reply_sent_at && variantLabel && (
-          <p className="admin-hint catering-gap">
-            Automatic reply ({variantLabel}) sent {formatDateTime(lead.auto_reply_sent_at)}.
-          </p>
-        )}
-        {lead.first_response_at && (
-          <p className="admin-hint catering-gap">First reply recorded {formatDateTime(lead.first_response_at)}.</p>
-        )}
-      </section>
-
-      <section className="admin-applicant-block">
-        <h2>Event</h2>
-        <div className="catering-detail-grid">
-          <Detail label="Location" value={locationLabel(lead.location)} />
-          <Detail label="Event date" value={lead.event_date ? formatEventDate(lead.event_date) : null} />
-          <Detail label="Time" value={lead.event_time} />
-          <Detail label="Guests" value={lead.guest_count} />
-          <Detail label="Event type" value={labelOf(EVENT_TYPES, lead.event_type)} />
-          <Detail
-            label="Plates and utensils"
-            value={lead.utensils_needed === null ? null : lead.utensils_needed ? 'Yes, include' : 'No'}
-          />
+      {orders.length > 1 && (
+        <div className="order-switcher" role="navigation" aria-label="Orders from this customer">
+          <span>Orders from {first}:</span>
+          {orders.map((o) => (
+            <Link
+              key={o.id}
+              href={`/admin/catering/${o.id}`}
+              aria-current={o.id === lead.id ? 'page' : undefined}
+              className={o.id === lead.id ? 'is-active' : undefined}
+            >
+              {o.event_date ? formatEventDate(o.event_date) : `Received ${shortDate(o.created_at)}`}
+              {o.guest_count ? ` · ${o.guest_count} guests` : ''} · {labelOf(STAGES, o.stage)}
+            </Link>
+          ))}
         </div>
-        {lead.message && (
-          <>
-            <h3 className="catering-subhead">Customer&apos;s message</h3>
-            <p className="admin-applicant-experience">{lead.message}</p>
-          </>
-        )}
-        <details className="catering-edit">
-          <summary>Edit event details</summary>
-          <DetailsForm id={lead.id} lead={lead} />
-        </details>
-      </section>
-
-      {lead.cart && lead.cart.length > 0 && (
-        <section className="admin-applicant-block">
-          <h2>Cart</h2>
-          {lead.price_mismatch && (
-            <p className="admin-error catering-gap">
-              Price check: the customer&apos;s screen showed{' '}
-              {lead.browser_total_cents !== null ? formatCents(lead.browser_total_cents) : 'a different total'}, but
-              our prices come to {formatCents(lead.cart_total_cents ?? 0)}. The total below uses our prices.
-            </p>
-          )}
-          <div className="catering-table-wrap">
-            <table className="catering-table">
-              <thead>
-                <tr>
-                  <th scope="col">Item</th>
-                  <th scope="col">Qty</th>
-                  <th scope="col">Each</th>
-                  <th scope="col">Total</th>
-                </tr>
-              </thead>
-              <tbody>
-                {lead.cart.map((l, i) => (
-                  <tr key={`${l.id}-${l.size}-${i}`}>
-                    <td>
-                      {l.name}
-                      {sizeLabel(l.size) && <span className="catering-size"> {sizeLabel(l.size)}</span>}
-                    </td>
-                    <td>{l.qty}</td>
-                    <td>{formatCents(l.price_cents)}</td>
-                    <td>{formatCents(l.price_cents * l.qty)}</td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr>
-                  <th scope="row" colSpan={3}>
-                    Cart total
-                  </th>
-                  <td>{formatCents(lead.cart_total_cents ?? 0)}</td>
-                </tr>
-              </tfoot>
-            </table>
-          </div>
-        </section>
       )}
 
-      <section className="admin-applicant-block">
-        <h2>Quote and payment</h2>
-        <DealForm
-          id={lead.id}
-          quotedCents={lead.quoted_cents}
-          finalCents={lead.final_cents}
-          paymentStatus={lead.payment_status}
-          assignedTo={lead.assigned_to}
-          staff={staff}
-        />
-      </section>
+      <div className="order-grid">
+        <div className="order-main">
+          {step && (
+            <section className="order-card order-next">
+              <h2>{step.title}</h2>
+              <p>{step.text}</p>
+              {lead.not_verified && (
+                <div className="order-next-actions">
+                  <VerifyButton id={lead.id} />
+                </div>
+              )}
+            </section>
+          )}
 
-      <section className="admin-applicant-block">
-        <h2>Notes and timeline</h2>
-        <NoteForm id={lead.id} />
-        <ol className="catering-timeline">
-          {events.map((e) => (
-            <li key={e.id} className={`tl-${e.type}${(e.metadata as { status?: string } | null)?.status === 'failed' ? ' tl-failed' : ''}`}>
-              <div className="catering-tl-head">
-                <span className="catering-tl-type">{TYPE_LABELS[e.type] ?? e.type}</span>
-                <span>
-                  {formatDateTime(e.created_at)} · {e.actor_id ? names.get(e.actor_id) ?? 'Staff' : 'System'}
-                </span>
+          <section className="order-card">
+            <div className="order-card-head">
+              <h2>{orderTitle}</h2>
+            </div>
+            <div className="order-fields">
+              <Detail label="Event date" value={lead.event_date ? formatEventDate(lead.event_date) : null} />
+              <Detail label="Store" value={lead.location ? locationLabel(lead.location) : null} empty="Not chosen" />
+              <Detail label="Guests" value={lead.guest_count} />
+              <Detail label="Time" value={lead.event_time} />
+              <Detail label="Event type" value={lead.event_type ? labelOf(EVENT_TYPES, lead.event_type) : null} />
+              <Detail
+                label="Plates and utensils"
+                value={lead.utensils_needed === null ? null : lead.utensils_needed ? 'Yes, include' : 'No'}
+              />
+            </div>
+            <details className="catering-edit">
+              <summary>Edit event details</summary>
+              <DetailsForm id={lead.id} lead={lead} />
+            </details>
+
+            <div className="order-money">
+              <div>
+                <span>Cart total</span>
+                <strong className={lead.cart_total_cents ? undefined : 'order-dim'}>{lead.cart_total_cents ? money(lead.cart_total_cents) : 'None'}</strong>
               </div>
-              <p>{describeEvent(e, names)}</p>
-            </li>
-          ))}
-        </ol>
-        {lead.attribution && Object.keys(lead.attribution).length > 0 && (
-          <p className="admin-hint catering-gap">
-            Came from:{' '}
-            {Object.entries(lead.attribution)
-              .map(([k, v]) => `${k.replace(/^utm_/, '')}: ${v}`)
-              .join(' · ')}
-          </p>
-        )}
-      </section>
+              <div>
+                <span>Quote</span>
+                <strong className={lead.quoted_cents === null ? 'order-dim' : undefined}>{money(lead.quoted_cents) ?? 'None'}</strong>
+              </div>
+              <div>
+                <span>{lead.stage === 'completed' ? 'Charged' : 'Final'}</span>
+                <strong className={lead.final_cents === null ? 'order-dim' : undefined}>{money(lead.final_cents) ?? 'None'}</strong>
+              </div>
+              <div>
+                <span>Payment</span>
+                <strong>{labelOf(PAYMENT_STATUSES, lead.payment_status)}</strong>
+              </div>
+            </div>
+            <details className="catering-edit">
+              <summary>Edit amounts, payment or who it is assigned to</summary>
+              <DealForm
+                id={lead.id}
+                quotedCents={lead.quoted_cents}
+                finalCents={lead.final_cents}
+                paymentStatus={lead.payment_status}
+                assignedTo={lead.assigned_to}
+                staff={staff}
+              />
+            </details>
+
+            {lead.cart && lead.cart.length > 0 && (
+              <>
+                <h3 className="order-subhead">
+                  Items <span>Website cart</span>
+                </h3>
+                {lead.price_mismatch && (
+                  <p className="admin-error catering-gap">
+                    Price check: the customer&apos;s screen showed{' '}
+                    {lead.browser_total_cents !== null ? formatCents(lead.browser_total_cents) : 'a different total'}, but
+                    our prices come to {formatCents(lead.cart_total_cents ?? 0)}. The total below uses our prices.
+                  </p>
+                )}
+                <div className="catering-table-wrap">
+                  <table className="catering-items">
+                    <thead>
+                      <tr>
+                        <th scope="col">Item</th>
+                        <th scope="col">Qty</th>
+                        <th scope="col">Each</th>
+                        <th scope="col">Total</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {lead.cart.map((l, i) => (
+                        <tr key={`${l.id}-${l.size}-${i}`}>
+                          <td>
+                            {l.name}
+                            {sizeLabel(l.size) && <span className="catering-size"> {sizeLabel(l.size)}</span>}
+                          </td>
+                          <td>{l.qty}</td>
+                          <td>{formatCents(l.price_cents)}</td>
+                          <td>{formatCents(l.price_cents * l.qty)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                    <tfoot>
+                      <tr>
+                        <th scope="row" colSpan={3}>
+                          Cart total
+                        </th>
+                        <td>{formatCents(lead.cart_total_cents ?? 0)}</td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              </>
+            )}
+
+            {lead.message ? (
+              <div className="order-message">
+                <h3 className="order-subhead">
+                  {lead.cart?.length ? "Customer's note" : "What they asked for"}
+                  {!lead.cart?.length && <span>No website cart</span>}
+                </h3>
+                <p>{lead.message}</p>
+              </div>
+            ) : (
+              !lead.cart?.length && <p className="order-dim order-gap">No items or message on this order yet.</p>
+            )}
+          </section>
+
+          <section className="order-card" id="activity">
+            <h2>Activity</h2>
+            <Composer id={lead.id} />
+            <ActivityFeed items={feed} />
+          </section>
+        </div>
+
+        <aside className="order-side">
+          {c && (
+            <section className="order-card">
+              <h2>Customer</h2>
+              <Line label="Orders">{stats?.lead_count ?? orders.length}</Line>
+              <Line label="Booked, lifetime">{formatCents(stats?.lifetime_booked_cents ?? 0) || '$0'}</Line>
+              <Line label="Previous order">{previous ? shortDate(previous.created_at) : 'None'}</Line>
+              <Line label="Customer since">{shortDate(customerSince)}</Line>
+              <Line label="Specials emails">{c.marketing_opt_in ? 'Yes' : 'No'}</Line>
+              <Link href={`/admin/catering/customers/${c.id}`} className="order-side-link">
+                Open customer profile
+              </Link>
+            </section>
+          )}
+          <section className="order-card">
+            <h2>About this order</h2>
+            <Line label="Assigned to">{lead.assigned_to ? names.get(lead.assigned_to) ?? 'Staff' : <span className="order-dim">Nobody yet</span>}</Line>
+            <Line label="Came in by">{labelOf(SOURCES, lead.source)}</Line>
+            <Line label="Received">{formatDateTime(lead.created_at)}</Line>
+            <Line label="First reply">{lead.first_response_at ? formatDateTime(lead.first_response_at) : <span className="order-dim">None yet</span>}</Line>
+            {lead.auto_reply_sent_at && variantLabel && (
+              <Line label="Automatic reply">
+                {variantLabel}, {formatDateTime(lead.auto_reply_sent_at)}
+              </Line>
+            )}
+            {lead.attribution && Object.keys(lead.attribution).length > 0 && (
+              <Line label="Came from">
+                {Object.entries(lead.attribution)
+                  .map(([k, v]) => `${k.replace(/^utm_/, '')}: ${v}`)
+                  .join(' · ')}
+              </Line>
+            )}
+          </section>
+        </aside>
+      </div>
     </main>
   );
 }

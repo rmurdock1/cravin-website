@@ -51,7 +51,7 @@ export function StageSection({
     <details
       ref={ref}
       id={`stage-${stage}`}
-      className="admin-staff-group catering-stage-group"
+      className="catering-group"
       open={open}
       onToggle={(e) => {
         const next = (e.currentTarget as HTMLDetailsElement).open;
@@ -66,11 +66,11 @@ export function StageSection({
         }
       }}
     >
-      <summary className="admin-group-heading catering-stage-summary">
+      <summary className="catering-group-head">
         <span className="catering-stage-chevron" aria-hidden="true" />
-        {label} <span className="admin-group-count">{count}</span>
+        {label} <span className="catering-group-count">{count}</span>
       </summary>
-      <div className="admin-list">{children}</div>
+      {children}
     </details>
   );
 }

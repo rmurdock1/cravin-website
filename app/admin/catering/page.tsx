@@ -20,7 +20,7 @@ import {
 import { CateringNav } from './CateringNav';
 import { BadgeList } from './BadgeList';
 import { StageSection } from './StageSection';
-import { BULK_FORM_ID, BulkBar } from './BulkBar';
+import { BoardToolbar, SELECT_FORM_ID, SelectAllBox } from './Selection';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,7 +35,7 @@ interface BoardLead {
   final_cents: number | null;
   created_at: string;
   not_verified: boolean;
-  customer: { full_name: string; company: string | null } | null;
+  customer: { full_name: string; company: string | null; email: string | null } | null;
 }
 
 type Search = {
@@ -44,8 +44,13 @@ type Search = {
   from?: string;
   to?: string;
   needs?: string;
+  q?: string;
+  /** Old links: ?unverified=1 now opens the "Old orders to check" tab. */
   unverified?: string;
 };
+
+/** What the list shows: one stage, the old orders to check, or (null) every active request. */
+type View = Stage | 'old' | null;
 
 export default async function CateringBoardPage({ searchParams }: { searchParams: Promise<Search> }) {
   const { supabase, user, profile } = await requireCateringStaff();
@@ -60,7 +65,7 @@ export default async function CateringBoardPage({ searchParams }: { searchParams
   let query = supabase
     .from('catering_leads')
     .select(
-      'id, stage, location, event_date, guest_count, cart_total_cents, quoted_cents, final_cents, created_at, not_verified, customer:catering_customers(full_name, company)',
+      'id, stage, location, event_date, guest_count, cart_total_cents, quoted_cents, final_cents, created_at, not_verified, customer:catering_customers(full_name, company, email)',
     )
     .order('created_at', { ascending: false })
     .limit(500);
@@ -71,10 +76,9 @@ export default async function CateringBoardPage({ searchParams }: { searchParams
   }
   if (sp.from) query = query.gte('event_date', sp.from);
   if (sp.to) query = query.lte('event_date', sp.to);
-  if (sp.unverified) query = query.eq('not_verified', true);
 
-  // The stage is picked with the chips under the filters. The query leaves it out so every
-  // chip can show its count for the other filters; the list below shows just the picked stage.
+  // The view is picked with the tabs. The query leaves it out so every tab can
+  // show its count for the other filters; the list below shows just the picked view.
   const [{ data, error }, rules] = await Promise.all([query, loadCateringRules(supabase)]);
   const now = new Date();
   const base = ((data ?? []) as unknown as BoardLead[]).map((l) => ({
@@ -82,17 +86,26 @@ export default async function CateringBoardPage({ searchParams }: { searchParams
     badges: leadBadges(l, now, rules.settings, rules.closures),
   }));
   const needsReply = (l: (typeof base)[number]) => l.badges.some((b) => b.kind === 'needs-reply');
-  const stage = sp.stage && isStage(sp.stage) ? sp.stage : null;
-  const scoped = sp.needs ? base.filter(needsReply) : base;
-  const leads = stage ? scoped.filter((l) => l.stage === stage) : scoped.filter((l) => l.stage !== 'spam');
-  const stageCounts = new Map(STAGES.map((s) => [s.value, scoped.filter((l) => l.stage === s.value).length]));
-  const openCount = scoped.filter((l) => l.stage !== 'spam').length;
+  const view: View = sp.stage === 'old' || (!sp.stage && sp.unverified) ? 'old' : sp.stage && isStage(sp.stage) ? sp.stage : null;
+  const q = (sp.q ?? '').trim().toLowerCase();
+  const matches = (l: BoardLead) =>
+    !q || [l.customer?.full_name, l.customer?.company, l.customer?.email].some((v) => v?.toLowerCase().includes(q));
+  const scoped = base.filter((l) => matches(l) && (!sp.needs || needsReply(l)));
 
-  // Summary tiles: every non-spam lead for this location and date range, whatever stage is picked.
+  // Old orders that are not verified sit in their own tab, like spam, so the
+  // stage tabs only hold live requests.
+  const isOld = (l: BoardLead) => l.not_verified && l.stage !== 'spam';
+  const live = scoped.filter((l) => !isOld(l));
+  const old = scoped.filter(isOld);
+  const stageCounts = new Map(STAGES.map((s) => [s.value, live.filter((l) => l.stage === s.value).length]));
+  const activeCount = live.filter((l) => l.stage !== 'spam').length;
+  const leads =
+    view === 'old' ? old : view ? live.filter((l) => l.stage === view) : live.filter((l) => l.stage !== 'spam');
+
+  // Summary tiles: every non-spam lead for this location and date range, whatever view is picked.
   // Old orders that are not verified stay out of the money totals until someone checks them.
   const all = base.filter((l) => l.stage !== 'spam');
   const verified = all.filter((l) => !l.not_verified);
-  const unverifiedCount = all.length - verified.length;
   const needsReplyCount = all.filter(needsReply).length;
   const pipeline = verified
     .filter((l) => l.stage === 'new' || l.stage === 'contacted' || l.stage === 'quoted')
@@ -104,33 +117,95 @@ export default async function CateringBoardPage({ searchParams }: { searchParams
   const bookedEstimate = won.reduce((sum, l) => sum + (l.quoted_cents ?? l.cart_total_cents ?? 0), 0);
   const today = nyParts(now).ymd;
   const twoWeeks = addDays(today, 14);
-  const upcoming = all.filter(
+  const upcoming = verified.filter(
     (l) => (l.stage === 'confirmed' || l.stage === 'quoted') && l.event_date && l.event_date >= today && l.event_date <= twoWeeks,
   ).length;
 
-  /** This page with the current filters and the given stage (null = all but spam). */
-  const stageHref = (value: Stage | null) => {
+  /** This page with the current filters and the given view. */
+  const viewHref = (value: View) => {
     const p = new URLSearchParams();
     if (sp.location) p.set('location', sp.location);
     if (value) p.set('stage', value);
     if (sp.from) p.set('from', sp.from);
     if (sp.to) p.set('to', sp.to);
     if (sp.needs) p.set('needs', '1');
-    if (sp.unverified) p.set('unverified', '1');
-    const q = p.toString();
-    return `/admin/catering${q ? `?${q}` : ''}`;
+    if (sp.q) p.set('q', sp.q);
+    const s = p.toString();
+    return `/admin/catering${s ? `?${s}` : ''}`;
   };
 
-  const filteredOtherwise = Boolean(sp.from || sp.to || sp.needs || sp.unverified || (sp.location && sp.location !== 'all'));
-  const filtered = Boolean(stage) || filteredOtherwise;
+  const filterCount = [sp.from, sp.to, sp.needs, sp.location && sp.location !== 'all' ? sp.location : ''].filter(Boolean).length;
+  const filteredOtherwise = Boolean(filterCount || q);
+  const tabs: { value: View; label: string; count: number; quiet?: boolean }[] = [
+    { value: null, label: 'Active', count: activeCount },
+    ...STAGES.filter((s) => s.value !== 'spam').map((s) => ({ value: s.value as View, label: s.label, count: stageCounts.get(s.value) ?? 0 })),
+    ...(old.length || view === 'old' ? [{ value: 'old' as View, label: 'Old orders to check', count: old.length, quiet: true }] : []),
+    { value: 'spam', label: 'Spam', count: stageCounts.get('spam') ?? 0, quiet: true },
+  ];
+  const grouped = view === null || view === 'old';
 
   return (
     <main className="admin-wrap catering-wrap">
       <AdminBreadcrumb trail={[{ label: 'Admin', href: '/admin' }, { label: 'Catering' }]} />
-      <div className="admin-page-head">
+      <div className="admin-page-head catering-head">
         <div>
           <h1>Catering</h1>
-          <p className="admin-hint">Every catering request, newest first, grouped by stage.</p>
+          <p className="admin-hint">Every catering request, newest first.</p>
+        </div>
+        <div className="catering-head-actions">
+          <form className="catering-search-form" method="get">
+            {view && <input type="hidden" name="stage" value={view} />}
+            <input
+              type="search"
+              name="q"
+              defaultValue={sp.q ?? ''}
+              placeholder="Search name or company"
+              aria-label="Search requests"
+              className="catering-search-input"
+            />
+            <details className="catering-filter-menu">
+              <summary className="btn btn-outline btn-sm">Filters{filterCount ? ` (${filterCount})` : ''}</summary>
+              <div className="catering-filter-panel">
+                <label>
+                  Location
+                  <select name="location" defaultValue={locationFilter.includes(',') ? 'all' : locationFilter}>
+                    <option value="all">All locations</option>
+                    {locations.map((l) => (
+                      <option key={l.id} value={l.id}>
+                        {l.shortName}
+                      </option>
+                    ))}
+                    <option value="none">No location chosen</option>
+                  </select>
+                </label>
+                <label>
+                  Event from
+                  <input type="date" name="from" defaultValue={sp.from ?? ''} />
+                </label>
+                <label>
+                  Event to
+                  <input type="date" name="to" defaultValue={sp.to ?? ''} />
+                </label>
+                <label className="catering-filter-check">
+                  <input type="checkbox" name="needs" value="1" defaultChecked={Boolean(sp.needs)} />
+                  Needs reply only
+                </label>
+                <div className="catering-filter-actions">
+                  <button type="submit" className="btn btn-warm btn-sm">
+                    Apply
+                  </button>
+                  {filteredOtherwise && (
+                    <Link href={`/admin/catering?location=all${view ? `&stage=${view}` : ''}`} className="admin-mini">
+                      Clear
+                    </Link>
+                  )}
+                </div>
+              </div>
+            </details>
+          </form>
+          <Link href="/admin/catering/new" className="btn btn-warm btn-sm">
+            + Add order
+          </Link>
         </div>
       </div>
       <CateringNav active="leads" isOwner={profile.role === 'owner'} />
@@ -143,7 +218,7 @@ export default async function CateringBoardPage({ searchParams }: { searchParams
           <span className="admin-stat-num">{needsReplyCount}</span>
           <span className="admin-stat-label">Need a reply</span>
         </Link>
-        <div className="admin-stat admin-stat-accent">
+        <div className="admin-stat">
           <span className="admin-stat-num">{formatCents(pipeline) || '$0'}</span>
           <span className="admin-stat-label">Open pipeline</span>
         </div>
@@ -160,120 +235,88 @@ export default async function CateringBoardPage({ searchParams }: { searchParams
         </div>
       </div>
 
-      <form className="catering-filters" method="get">
-        <label>
-          Location
-          <select name="location" defaultValue={locationFilter.includes(',') ? 'all' : locationFilter}>
-            <option value="all">All locations</option>
-            {locations.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.shortName}
-              </option>
-            ))}
-            <option value="none">No location chosen</option>
-          </select>
-        </label>
-        {stage && <input type="hidden" name="stage" value={stage} />}
-        <label>
-          Event from
-          <input type="date" name="from" defaultValue={sp.from ?? ''} />
-        </label>
-        <label>
-          Event to
-          <input type="date" name="to" defaultValue={sp.to ?? ''} />
-        </label>
-        <label className="catering-filter-check">
-          <input type="checkbox" name="needs" value="1" defaultChecked={Boolean(sp.needs)} />
-          Needs reply
-        </label>
-        <label className="catering-filter-check">
-          <input type="checkbox" name="unverified" value="1" defaultChecked={Boolean(sp.unverified)} />
-          Old orders not verified
-        </label>
-        <div className="catering-filter-actions">
-          <button type="submit" className="btn btn-warm">
-            Apply
-          </button>
-          {filtered && (
-            <Link href="/admin/catering?location=all" className="admin-mini">
-              Clear
-            </Link>
-          )}
+      <BoardToolbar oldOrders={view === 'old'}>
+        <div className="catering-view-tabs" role="navigation" aria-label="Show requests by stage">
+          {tabs.map((t, i) => {
+            const active = view === t.value;
+            return (
+              <span key={t.value ?? 'active'} className="catering-view-tab-wrap">
+                {t.quiet && !tabs[i - 1]?.quiet && <span className="catering-view-divider" aria-hidden="true" />}
+                <Link
+                  href={viewHref(t.value)}
+                  aria-current={active ? 'page' : undefined}
+                  className={`catering-view-tab${active ? ' is-active' : t.count ? '' : ' is-empty'}`}
+                >
+                  {t.label}
+                  <span className="catering-view-count">{t.count}</span>
+                </Link>
+              </span>
+            );
+          })}
         </div>
-      </form>
+      </BoardToolbar>
 
-      <div className="catering-stage-chips" role="tablist" aria-label="Show leads by stage">
-        <Link href={stageHref(null)} role="tab" aria-selected={!stage} className={`catering-stage-chip${!stage ? ' is-active' : ''}`}>
-          All <strong>{openCount}</strong>
-        </Link>
-        {STAGES.map((s) => {
-          const n = stageCounts.get(s.value) ?? 0;
-          const active = stage === s.value;
-          return (
-            <Link
-              key={s.value}
-              href={stageHref(s.value)}
-              role="tab"
-              aria-selected={active}
-              className={`catering-stage-chip${active ? ' is-active' : n ? '' : ' is-empty'}${s.value === 'spam' ? ' is-spam' : ''}`}
-            >
-              {s.label} <strong>{n}</strong>
-            </Link>
-          );
-        })}
-      </div>
-      {unverifiedCount > 0 && !sp.unverified && (
-        <p className="admin-hint">
-          {unverifiedCount} old {unverifiedCount === 1 ? 'order is' : 'orders are'} not verified yet and left out of the totals
-          above. <Link href="/admin/catering?location=all&unverified=1">Show them</Link>
+      {view === 'old' && (
+        <p className="catering-view-note">
+          These came from the old form system. They stay out of every total until someone checks them. Open one to check it
+          against the invoice, or tick several to move them to the right stage or mark them verified together.
         </p>
       )}
       {myStores.length > 0 && !sp.location && (
-        <p className="admin-hint">
+        <p className="admin-hint catering-gap-sm">
           Showing your stores: {myStores.map((s) => locationLabel(s)).join(', ')}. <Link href="/admin/catering?location=all">Show all</Link>
         </p>
       )}
 
       {error ? (
-        <p className="admin-error">Could not load leads: {error.message}</p>
+        <p className="admin-error">Could not load requests: {error.message}</p>
       ) : leads.length === 0 ? (
         <div className="admin-empty">
           <p>
-            {stage && !filteredOtherwise
-              ? `No ${labelOf(STAGES, stage).toLowerCase()} leads.`
-              : filtered
-                ? 'No leads match these filters.'
-                : 'No catering requests yet. They show up here within seconds of someone submitting the catering form.'}
+            {filteredOtherwise
+              ? 'No requests match these filters.'
+              : view === 'old'
+                ? 'Every old order has been checked.'
+                : view
+                  ? `No ${labelOf(STAGES, view).toLowerCase()} requests.`
+                  : 'No active catering requests. New ones show up here within seconds of someone submitting the catering form.'}
           </p>
         </div>
       ) : (
-        <div className="admin-staff-directory">
-          {stage ? (
-            <div className="admin-list">
-              {leads.map((l) => (
-                <LeadRow key={l.id} lead={l} now={now} />
-              ))}
+        <div className="catering-board" role="table" aria-label="Catering requests">
+          <div className="catering-trow catering-thead" role="row">
+            <SelectAllBox />
+            <div className="catering-tcells">
+              <span role="columnheader">Customer</span>
+              <span role="columnheader">Event</span>
+              <span role="columnheader">Needs attention</span>
+              <span role="columnheader" className="c-num">
+                Value
+              </span>
+              <span role="columnheader" className="c-num">
+                Age
+              </span>
             </div>
-          ) : (
-            STAGES.map((s) => {
-              const members = leads.filter((l) => l.stage === s.value);
-              if (!members.length) return null;
-              return (
-                <StageSection
-                  key={s.value}
-                  stage={s.value}
-                  label={s.label}
-                  count={members.length}
-                  defaultOpen={Boolean(stage) || !['completed', 'lost', 'spam'].includes(s.value)}
-                >
-                  {members.map((l) => (
-                    <LeadRow key={l.id} lead={l} now={now} />
-                  ))}
-                </StageSection>
-              );
-            })
-          )}
-          <BulkBar shown={leads.length} />
+          </div>
+          {grouped
+            ? STAGES.map((s) => {
+                const members = leads.filter((l) => l.stage === s.value);
+                if (!members.length) return null;
+                return (
+                  <StageSection
+                    key={s.value}
+                    stage={`${view ?? 'active'}-${s.value}`}
+                    label={s.label}
+                    count={members.length}
+                    defaultOpen={view === 'old' || !['completed', 'lost'].includes(s.value)}
+                  >
+                    {members.map((l) => (
+                      <LeadRow key={l.id} lead={l} now={now} />
+                    ))}
+                  </StageSection>
+                );
+              })
+            : leads.map((l) => <LeadRow key={l.id} lead={l} now={now} />)}
         </div>
       )}
     </main>
@@ -284,31 +327,23 @@ function LeadRow({ lead, now }: { lead: BoardLead & { badges: Badge[] }; now: Da
   const value = leadValueCents(lead);
   const estimate = lead.quoted_cents ?? lead.cart_total_cents;
   const name = lead.customer?.full_name ?? 'Unknown';
+  const place = [lead.location ? locationLabel(lead.location) : 'No store', lead.guest_count ? `${lead.guest_count} guests` : null]
+    .filter(Boolean)
+    .join(' · ');
   return (
-    <div className="catering-row-wrap">
-      <input
-        type="checkbox"
-        name="ids"
-        value={lead.id}
-        form={BULK_FORM_ID}
-        className="catering-row-check"
-        aria-label={`Tick ${name}`}
-      />
-      <Link href={`/admin/catering/${lead.id}`} className="admin-list-row admin-list-link catering-row">
-        <div className="admin-list-main">
-          <div className="admin-list-title">
-            {name}
-            {lead.customer?.company && <span className="catering-company">{lead.customer.company}</span>}
-            {lead.not_verified && <span className="catering-unverified-tag">Not verified</span>}
-          </div>
-          <div className="admin-list-meta">
-            {locationLabel(lead.location)} · {formatEventDate(lead.event_date)}
-            {lead.guest_count ? ` · ${lead.guest_count} guests` : ''}
-            {` · ${ageLabel(lead.created_at, now)} ago`}
-          </div>
-          {lead.badges.length > 0 && <BadgeList badges={lead.badges} />}
-        </div>
-        <div className="catering-row-value">
+    <div className="catering-trow" role="row">
+      <input type="checkbox" name="ids" value={lead.id} form={SELECT_FORM_ID} className="catering-row-check" aria-label={`Select ${name}`} />
+      <Link href={`/admin/catering/${lead.id}`} className="catering-tcells">
+        <span className="c-main">
+          <strong>{name}</strong>
+          {lead.customer?.company && <span>{lead.customer.company}</span>}
+        </span>
+        <span className="c-main">
+          <strong className={lead.event_date ? undefined : 'c-dim'}>{formatEventDate(lead.event_date)}</strong>
+          <span>{place}</span>
+        </span>
+        <span className="c-flags">{lead.badges.length > 0 && <BadgeList badges={lead.badges} />}</span>
+        <span className="c-num">
           {value ? (
             <>
               <strong>{formatCents(value.cents)}</strong>
@@ -319,16 +354,19 @@ function LeadRow({ lead, now }: { lead: BoardLead & { badges: Badge[] }; now: Da
                     : 'final'
                   : value.basis === 'quote'
                     ? 'quoted'
-                    : 'estimate'}
+                    : 'cart'}
               </span>
               {value.basis === 'final' && estimate !== null && estimate !== value.cents && (
-                <span className="catering-row-estimate">Estimated {formatCents(estimate)}</span>
+                <span>Est. {formatCents(estimate)}</span>
               )}
             </>
           ) : (
             <span>No price yet</span>
           )}
-        </div>
+        </span>
+        <span className="c-num c-age" title={new Date(lead.created_at).toLocaleString('en-US', { timeZone: 'America/New_York' })}>
+          {ageLabel(lead.created_at, now)}
+        </span>
       </Link>
     </div>
   );
