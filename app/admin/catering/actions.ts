@@ -18,6 +18,7 @@ import {
   locationSlug,
   SOURCES,
   STAGES,
+  BULK_STAGES,
   type Stage,
 } from '@/lib/catering';
 
@@ -337,4 +338,64 @@ export async function deleteCustomer(id: string): Promise<ActionState> {
   refresh();
   revalidatePath('/admin/catering/customers');
   redirect('/admin/catering/customers?deleted=1');
+}
+
+const BULK_MAX = 200;
+const isUuid = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+
+/** Moves the leads ticked on the board to one stage. Each lead gets its own
+ *  timeline entry and audit row, as if moved one at a time. */
+export async function bulkMoveStage(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  const ctx = await requireCateringStaff();
+  const ids = [...new Set(fd.getAll('ids').map(String).filter(isUuid))];
+  const to = fd.get('stage');
+  if (!ids.length) return { ok: false, message: 'Tick at least one request first.' };
+  if (ids.length > BULK_MAX) return { ok: false, message: `Move at most ${BULK_MAX} at a time.` };
+  if (!isStage(to) || !BULK_STAGES.includes(to)) return { ok: false, message: 'Choose a stage.' };
+
+  const extra: Record<string, unknown> = {};
+  if (to === 'lost') {
+    const reason = str(fd, 'lost_reason', 40);
+    if (!reason || !LOST_REASONS.some((r) => r.value === reason)) return { ok: false, message: 'Choose why they were lost.' };
+    extra.lost_reason = reason;
+  }
+
+  const { data: leads, error } = await ctx.supabase
+    .from('catering_leads')
+    .select('id, stage, quoted_cents, final_cents')
+    .in('id', ids);
+  if (error) return { ok: false, message: error.message };
+
+  let moved = 0;
+  const failed: string[] = [];
+  for (const lead of leads ?? []) {
+    if (lead.stage === to) continue;
+    const own = { ...extra };
+    // Same default as the single-lead buttons: the final amount starts as the quote.
+    if ((to === 'confirmed' || to === 'completed') && lead.final_cents === null && lead.quoted_cents !== null) {
+      own.final_cents = lead.quoted_cents;
+    }
+    const res = await moveStage(ctx, lead.id, to, own, 'Moved with others from the board');
+    if (res?.ok) moved++;
+    else failed.push(res?.message ?? 'unknown error');
+  }
+  refresh();
+  const label = labelOf(STAGES, to);
+  if (failed.length) {
+    return { ok: false, message: `Moved ${moved} to ${label}. ${failed.length} could not be moved: ${failed[0]}` };
+  }
+  return { ok: true, message: moved ? `Moved ${moved} to ${label}.` : `Already in ${label}.` };
+}
+
+/** Clears the "not verified" flag once someone has checked an old order. */
+export async function markVerified(leadId: string): Promise<ActionState> {
+  const ctx = await requireCateringStaff();
+  const { data: lead } = await ctx.supabase.from('catering_leads').select('not_verified').eq('id', leadId).single();
+  if (!lead) return { ok: false, message: 'Lead not found.' };
+  if (!lead.not_verified) return { ok: true, message: 'Already verified.' };
+  const { error } = await ctx.supabase.from('catering_leads').update({ not_verified: false }).eq('id', leadId);
+  if (error) return { ok: false, message: error.message };
+  await recordChanges(ctx, leadId, { not_verified: true }, { not_verified: false });
+  refresh(leadId);
+  return { ok: true, message: 'Marked as verified. Its amounts now count in the totals.' };
 }

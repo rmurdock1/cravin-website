@@ -25,6 +25,8 @@ test('needs reply counts business hours, not clock hours', () => {
   assert.equal(needsReply(lead, et('2026-11-30T10:00:00'), DEFAULT_SETTINGS, []), false);
   assert.equal(needsReply(lead, et('2026-11-30T11:00:00'), DEFAULT_SETTINGS, []), true);
   assert.equal(needsReply({ ...lead, stage: 'contacted' }, et('2026-12-05T11:00:00'), DEFAULT_SETTINGS, []), false);
+  // Old orders that are not verified never need a reply.
+  assert.equal(needsReply({ ...lead, not_verified: true }, et('2026-12-05T11:00:00'), DEFAULT_SETTINGS, []), false);
 });
 
 test('badges: closed day, event soon, and mark completed', () => {

@@ -21,6 +21,8 @@ export const STAGES = [
 ] as const;
 export type Stage = (typeof STAGES)[number]['value'];
 export const isStage = (v: unknown): v is Stage => STAGES.some((s) => s.value === v);
+/** Stages the board's bulk move offers. Quoted is left out because each quote needs its own amount. */
+export const BULK_STAGES: Stage[] = ['contacted', 'confirmed', 'completed', 'lost', 'spam'];
 
 export const SOURCES = [
   { value: 'web_build_order', label: 'Website: Build Your Order' },
@@ -185,6 +187,8 @@ export interface BadgeLead {
   location: string | null;
   event_date: string | null;
   created_at: string;
+  /** Old orders not yet checked against invoices (migration 0012). */
+  not_verified?: boolean;
 }
 
 export type Badge =
@@ -218,9 +222,10 @@ export function leadBadges(
   return badges;
 }
 
-/** Still `new` after the response time limit, counted in business hours. */
+/** Still `new` after the response time limit, counted in business hours.
+ *  Old orders that are not verified never need a reply. */
 export function needsReply(lead: BadgeLead, now: Date, settings: CateringSettings, closures: Closure[]) {
-  if (lead.stage !== 'new') return false;
+  if (lead.stage !== 'new' || lead.not_verified) return false;
   const minutes = businessMinutesBetween(lead.location, new Date(lead.created_at), now, closures);
   return minutes >= settings.responseSlaBusinessHours * 60;
 }
