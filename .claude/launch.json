@@ -12,6 +12,12 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "start"],
       "port": 3000
+    },
+    {
+      "name": "architecture-map",
+      "runtimeExecutable": "groma",
+      "runtimeArgs": ["web", "--port", "4747"],
+      "port": 4747
     }
   ]
 }
