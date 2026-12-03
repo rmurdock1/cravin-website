@@ -22,6 +22,7 @@ import type { CartLine } from '@/lib/catering-pricing';
 import { VARIANT_LABELS } from '@/lib/catering-emails';
 import { BadgeList } from '../BadgeList';
 import { DealForm, DetailsForm, NoteForm, QuickActions, StageButtons } from '../LeadControls';
+import { NotVerifiedBanner } from '../BulkBar';
 
 export const dynamic = 'force-dynamic';
 
@@ -47,6 +48,7 @@ interface LeadDetail {
   lost_reason: string | null;
   assigned_to: string | null;
   first_response_at: string | null;
+  not_verified: boolean;
   auto_reply_variant: string | null;
   auto_reply_sent_at: string | null;
   attribution: Record<string, string> | null;
@@ -119,6 +121,7 @@ function describeEvent(e: TimelineEvent, names: Map<string, string>): string {
         if (k === 'utensils_needed') return v ? 'yes' : 'no';
         return String(v);
       };
+      if ('not_verified' in changes && changes.not_verified.to === false) return 'Marked as verified';
       return Object.entries(changes)
         .map(([k, c]) => `${FIELD_LABELS[k] ?? k}: ${show(k, c.from)} → ${show(k, c.to)}`)
         .join('; ');
@@ -206,6 +209,8 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
           if it is urgent.
         </p>
       )}
+
+      {lead.not_verified && <NotVerifiedBanner id={lead.id} />}
 
       <QuickActions id={lead.id} stage={lead.stage} />
 

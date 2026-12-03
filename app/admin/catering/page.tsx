@@ -20,6 +20,7 @@ import {
 import { CateringNav } from './CateringNav';
 import { BadgeList } from './BadgeList';
 import { StageSection } from './StageSection';
+import { BULK_FORM_ID, BulkBar } from './BulkBar';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,6 +34,7 @@ interface BoardLead {
   quoted_cents: number | null;
   final_cents: number | null;
   created_at: string;
+  not_verified: boolean;
   customer: { full_name: string; company: string | null } | null;
 }
 
@@ -42,6 +44,7 @@ type Search = {
   from?: string;
   to?: string;
   needs?: string;
+  unverified?: string;
 };
 
 export default async function CateringBoardPage({ searchParams }: { searchParams: Promise<Search> }) {
@@ -57,7 +60,7 @@ export default async function CateringBoardPage({ searchParams }: { searchParams
   let query = supabase
     .from('catering_leads')
     .select(
-      'id, stage, location, event_date, guest_count, cart_total_cents, quoted_cents, final_cents, created_at, customer:catering_customers(full_name, company)',
+      'id, stage, location, event_date, guest_count, cart_total_cents, quoted_cents, final_cents, created_at, not_verified, customer:catering_customers(full_name, company)',
     )
     .order('created_at', { ascending: false })
     .limit(500);
@@ -68,6 +71,7 @@ export default async function CateringBoardPage({ searchParams }: { searchParams
   }
   if (sp.from) query = query.gte('event_date', sp.from);
   if (sp.to) query = query.lte('event_date', sp.to);
+  if (sp.unverified) query = query.eq('not_verified', true);
 
   // The stage is picked with the chips under the filters. The query leaves it out so every
   // chip can show its count for the other filters; the list below shows just the picked stage.
@@ -85,14 +89,17 @@ export default async function CateringBoardPage({ searchParams }: { searchParams
   const openCount = scoped.filter((l) => l.stage !== 'spam').length;
 
   // Summary tiles: every non-spam lead for this location and date range, whatever stage is picked.
+  // Old orders that are not verified stay out of the money totals until someone checks them.
   const all = base.filter((l) => l.stage !== 'spam');
+  const verified = all.filter((l) => !l.not_verified);
+  const unverifiedCount = all.length - verified.length;
   const needsReplyCount = all.filter(needsReply).length;
-  const pipeline = all
+  const pipeline = verified
     .filter((l) => l.stage === 'new' || l.stage === 'contacted' || l.stage === 'quoted')
     .reduce((sum, l) => sum + (l.quoted_cents ?? l.cart_total_cents ?? 0), 0);
   // Booked = confirmed + completed. Actual is the final amount; the estimate is
   // what we expected going in (the quote, or the website cart).
-  const won = all.filter((l) => l.stage === 'confirmed' || l.stage === 'completed');
+  const won = verified.filter((l) => l.stage === 'confirmed' || l.stage === 'completed');
   const bookedActual = won.reduce((sum, l) => sum + (l.final_cents ?? l.quoted_cents ?? l.cart_total_cents ?? 0), 0);
   const bookedEstimate = won.reduce((sum, l) => sum + (l.quoted_cents ?? l.cart_total_cents ?? 0), 0);
   const today = nyParts(now).ymd;
@@ -109,11 +116,12 @@ export default async function CateringBoardPage({ searchParams }: { searchParams
     if (sp.from) p.set('from', sp.from);
     if (sp.to) p.set('to', sp.to);
     if (sp.needs) p.set('needs', '1');
+    if (sp.unverified) p.set('unverified', '1');
     const q = p.toString();
     return `/admin/catering${q ? `?${q}` : ''}`;
   };
 
-  const filteredOtherwise = Boolean(sp.from || sp.to || sp.needs || (sp.location && sp.location !== 'all'));
+  const filteredOtherwise = Boolean(sp.from || sp.to || sp.needs || sp.unverified || (sp.location && sp.location !== 'all'));
   const filtered = Boolean(stage) || filteredOtherwise;
 
   return (
@@ -178,6 +186,10 @@ export default async function CateringBoardPage({ searchParams }: { searchParams
           <input type="checkbox" name="needs" value="1" defaultChecked={Boolean(sp.needs)} />
           Needs reply
         </label>
+        <label className="catering-filter-check">
+          <input type="checkbox" name="unverified" value="1" defaultChecked={Boolean(sp.unverified)} />
+          Old orders not verified
+        </label>
         <div className="catering-filter-actions">
           <button type="submit" className="btn btn-warm">
             Apply
@@ -210,6 +222,12 @@ export default async function CateringBoardPage({ searchParams }: { searchParams
           );
         })}
       </div>
+      {unverifiedCount > 0 && !sp.unverified && (
+        <p className="admin-hint">
+          {unverifiedCount} old {unverifiedCount === 1 ? 'order is' : 'orders are'} not verified yet and left out of the totals
+          above. <Link href="/admin/catering?location=all&unverified=1">Show them</Link>
+        </p>
+      )}
       {myStores.length > 0 && !sp.location && (
         <p className="admin-hint">
           Showing your stores: {myStores.map((s) => locationLabel(s)).join(', ')}. <Link href="/admin/catering?location=all">Show all</Link>
@@ -255,6 +273,7 @@ export default async function CateringBoardPage({ searchParams }: { searchParams
               );
             })
           )}
+          <BulkBar shown={leads.length} />
         </div>
       )}
     </main>
@@ -264,41 +283,53 @@ export default async function CateringBoardPage({ searchParams }: { searchParams
 function LeadRow({ lead, now }: { lead: BoardLead & { badges: Badge[] }; now: Date }) {
   const value = leadValueCents(lead);
   const estimate = lead.quoted_cents ?? lead.cart_total_cents;
+  const name = lead.customer?.full_name ?? 'Unknown';
   return (
-    <Link href={`/admin/catering/${lead.id}`} className="admin-list-row admin-list-link catering-row">
-      <div className="admin-list-main">
-        <div className="admin-list-title">
-          {lead.customer?.full_name ?? 'Unknown'}
-          {lead.customer?.company && <span className="catering-company">{lead.customer.company}</span>}
+    <div className="catering-row-wrap">
+      <input
+        type="checkbox"
+        name="ids"
+        value={lead.id}
+        form={BULK_FORM_ID}
+        className="catering-row-check"
+        aria-label={`Tick ${name}`}
+      />
+      <Link href={`/admin/catering/${lead.id}`} className="admin-list-row admin-list-link catering-row">
+        <div className="admin-list-main">
+          <div className="admin-list-title">
+            {name}
+            {lead.customer?.company && <span className="catering-company">{lead.customer.company}</span>}
+            {lead.not_verified && <span className="catering-unverified-tag">Not verified</span>}
+          </div>
+          <div className="admin-list-meta">
+            {locationLabel(lead.location)} · {formatEventDate(lead.event_date)}
+            {lead.guest_count ? ` · ${lead.guest_count} guests` : ''}
+            {` · ${ageLabel(lead.created_at, now)} ago`}
+          </div>
+          {lead.badges.length > 0 && <BadgeList badges={lead.badges} />}
         </div>
-        <div className="admin-list-meta">
-          {locationLabel(lead.location)} · {formatEventDate(lead.event_date)}
-          {lead.guest_count ? ` · ${lead.guest_count} guests` : ''}
-          {` · ${ageLabel(lead.created_at, now)} ago`}
+        <div className="catering-row-value">
+          {value ? (
+            <>
+              <strong>{formatCents(value.cents)}</strong>
+              <span>
+                {value.basis === 'final'
+                  ? lead.stage === 'completed'
+                    ? 'actual'
+                    : 'final'
+                  : value.basis === 'quote'
+                    ? 'quoted'
+                    : 'estimate'}
+              </span>
+              {value.basis === 'final' && estimate !== null && estimate !== value.cents && (
+                <span className="catering-row-estimate">Estimated {formatCents(estimate)}</span>
+              )}
+            </>
+          ) : (
+            <span>No price yet</span>
+          )}
         </div>
-        {lead.badges.length > 0 && <BadgeList badges={lead.badges} />}
-      </div>
-      <div className="catering-row-value">
-        {value ? (
-          <>
-            <strong>{formatCents(value.cents)}</strong>
-            <span>
-              {value.basis === 'final'
-                ? lead.stage === 'completed'
-                  ? 'actual'
-                  : 'final'
-                : value.basis === 'quote'
-                  ? 'quoted'
-                  : 'estimate'}
-            </span>
-            {value.basis === 'final' && estimate !== null && estimate !== value.cents && (
-              <span className="catering-row-estimate">Estimated {formatCents(estimate)}</span>
-            )}
-          </>
-        ) : (
-          <span>No price yet</span>
-        )}
-      </div>
-    </Link>
+      </Link>
+    </div>
   );
 }

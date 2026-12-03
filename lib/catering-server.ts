@@ -23,12 +23,12 @@ export async function loadCateringRules(
 /** How many leads need a reply now (for the admin home card). */
 export async function countNeedsReply(supabase: SupabaseClient): Promise<number> {
   const [{ data }, rules] = await Promise.all([
-    supabase.from('catering_leads').select('stage, location, event_date, created_at').eq('stage', 'new'),
+    supabase.from('catering_leads').select('stage, location, event_date, created_at, not_verified').eq('stage', 'new').eq('not_verified', false),
     loadCateringRules(supabase),
   ]);
   const now = new Date();
   return (data ?? []).filter((l) =>
-    needsReply(l as { stage: Stage; location: string | null; event_date: string | null; created_at: string }, now, rules.settings, rules.closures)
+    needsReply(l as { stage: Stage; location: string | null; event_date: string | null; created_at: string; not_verified: boolean }, now, rules.settings, rules.closures)
   ).length;
 }
 

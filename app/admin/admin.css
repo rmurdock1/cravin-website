@@ -583,6 +583,30 @@
 
 .catering-row { align-items: center; }
 .catering-company { font-weight: 400; font-size: 13px; color: var(--text-muted); }
+.catering-unverified-tag {
+  font-weight: 500; font-size: 11px; padding: 2px 8px; border-radius: 999px;
+  border: 1px dashed var(--border-light); color: var(--text-muted);
+}
+
+/* Tick boxes and the bulk move bar */
+.catering-row-wrap { display: flex; align-items: stretch; gap: 10px; }
+.catering-row-wrap > .catering-row { flex: 1; min-width: 0; }
+.catering-row-check { width: 20px; height: 20px; flex-shrink: 0; align-self: center; accent-color: var(--warm); cursor: pointer; }
+.catering-bulk {
+  position: sticky; bottom: 12px; z-index: 5; margin-top: 16px; padding: 12px 16px;
+  background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-lg);
+}
+.catering-bulk.is-active { border-color: var(--warm); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35); }
+.catering-bulk-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.catering-bulk-row label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text-muted); }
+.catering-bulk-row select { min-height: 40px; }
+.catering-bulk-row label.catering-bulk-all { flex-direction: row; align-items: center; gap: 8px; min-height: 40px; font-size: 14px; color: var(--text); }
+.catering-bulk-all input { width: 18px; height: 18px; accent-color: var(--warm); }
+.catering-unverified-banner {
+  margin: 12px 0 4px; padding: 14px 16px; border: 1px dashed var(--border-light);
+  border-radius: var(--radius-lg); background: var(--surface);
+}
+.catering-unverified-banner p { margin: 0 0 10px; }
 .catering-row-value { display: flex; flex-direction: column; align-items: flex-end; flex-shrink: 0; text-align: right; }
 .catering-row-value strong { font-size: 17px; }
 .catering-row-value span { font-size: 12px; color: var(--text-muted); }
