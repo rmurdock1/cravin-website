@@ -2,12 +2,9 @@
 
 import { useState, useTransition, type FormEvent } from 'react';
 import {
-  addNote,
   changeStage,
   createManualLead,
   deleteCustomer,
-  logCall,
-  markContacted,
   saveCustomer,
   saveDeal,
   saveDetails,
@@ -49,56 +46,11 @@ export function Status({ state }: { state: ActionState }) {
   );
 }
 
-/** One-tap actions at the top of a lead. */
-export function QuickActions({ id, stage }: { id: string; stage: Stage }) {
-  const [pending, startTransition] = useTransition();
-  const [callOpen, setCallOpen] = useState(false);
-  const [msg, setMsg] = useState<ActionState>(null);
-  const [callState, onCall, callPending] = useSubmit(logCall, (res) => {
-    if (res?.ok) setCallOpen(false);
-  });
+const EXITS: Stage[] = ['lost', 'spam'];
+const FLOW: Stage[] = STAGES.map((s) => s.value).filter((v) => !EXITS.includes(v));
 
-  return (
-    <div className="catering-quick">
-      <div className="catering-quick-row">
-        {stage === 'new' && (
-          <button
-            type="button"
-            className="btn btn-warm"
-            disabled={pending}
-            onClick={() => startTransition(async () => setMsg(await markContacted(id)))}
-          >
-            {pending ? 'Saving…' : 'Mark contacted'}
-          </button>
-        )}
-        <button
-          type="button"
-          className="btn btn-outline"
-          aria-expanded={callOpen}
-          onClick={() => setCallOpen((o) => !o)}
-        >
-          Log a call
-        </button>
-      </div>
-      {callOpen && (
-        <form onSubmit={onCall} className="catering-inline-form">
-          <input type="hidden" name="id" value={id} />
-          <label>
-            What happened? (optional)
-            <textarea name="note" rows={2} placeholder="Left a voicemail, sending a quote tomorrow…" />
-          </label>
-          <button type="submit" className="btn btn-warm" disabled={callPending}>
-            {callPending ? 'Saving…' : 'Save call'}
-          </button>
-        </form>
-      )}
-      <Status state={callState} />
-      <Status state={msg} />
-    </div>
-  );
-}
-
-/** Stage buttons. Quoted, Confirmed and Lost open a short form for what they need. */
+/** Stage bar: the order's path from New to Completed, with Lost and Spam set
+ *  apart. Quoted, Confirmed, Completed and Lost open a short form for what they need. */
 export function StageButtons({
   id,
   stage,
@@ -118,25 +70,49 @@ export function StageButtons({
     if (res?.ok) setTarget(null);
   });
   const needsForm = (s: Stage) => s === 'quoted' || s === 'confirmed' || s === 'completed' || s === 'lost';
+  const at = FLOW.indexOf(stage);
+  const button = (s: (typeof STAGES)[number]) => {
+    const i = FLOW.indexOf(s.value);
+    const state = stage === s.value ? ' is-current' : i >= 0 && i < at ? ' is-done' : '';
+    return (
+      <>
+        <input type="hidden" name="id" value={id} />
+        <input type="hidden" name="stage" value={s.value} />
+        <button
+          type={needsForm(s.value) ? 'button' : 'submit'}
+          className={`order-step stage-${s.value}${state}`}
+          aria-pressed={stage === s.value}
+          disabled={pending || stage === s.value}
+          onClick={needsForm(s.value) ? () => setTarget(target === s.value ? null : s.value) : undefined}
+        >
+          {s.label}
+        </button>
+      </>
+    );
+  };
 
   return (
     <div className="catering-stages">
-      <div className="catering-stage-buttons" role="group" aria-label="Stage">
-        {STAGES.map((s) => (
-          <form key={s.value} onSubmit={onSubmit}>
-            <input type="hidden" name="id" value={id} />
-            <input type="hidden" name="stage" value={s.value} />
-            <button
-              type={needsForm(s.value) ? 'button' : 'submit'}
-              className={`catering-stage-btn stage-${s.value}${stage === s.value ? ' current' : ''}`}
-              aria-pressed={stage === s.value}
-              disabled={pending}
-              onClick={needsForm(s.value) ? () => setTarget(target === s.value ? null : s.value) : undefined}
-            >
-              {s.label}
-            </button>
-          </form>
-        ))}
+      <div className="order-stepper-row">
+        <div className="order-stepper" role="group" aria-label="Stage">
+          {STAGES.filter((s) => !EXITS.includes(s.value)).map((s, i) => (
+            <form key={s.value} onSubmit={onSubmit}>
+              {i > 0 && (
+                <span className="order-stepper-arrow" aria-hidden="true">
+                  ›
+                </span>
+              )}
+              {button(s)}
+            </form>
+          ))}
+        </div>
+        <div className="order-stepper order-stepper-exits" role="group" aria-label="Close without an order">
+          {STAGES.filter((s) => EXITS.includes(s.value)).map((s) => (
+            <form key={s.value} onSubmit={onSubmit}>
+              {button(s)}
+            </form>
+          ))}
+        </div>
       </div>
 
       {target && (
@@ -338,27 +314,6 @@ export function DetailsForm({
         <Status state={state} />
         <button type="submit" className="btn btn-warm" disabled={pending}>
           {pending ? 'Saving…' : 'Save details'}
-        </button>
-      </div>
-    </form>
-  );
-}
-
-export function NoteForm({ id }: { id: string }) {
-  const [state, onSubmit, pending] = useSubmit(addNote, (res, form) => {
-    if (res?.ok) form.reset(); // clear the box after saving
-  });
-  return (
-    <form onSubmit={onSubmit} className="admin-form catering-form">
-      <input type="hidden" name="id" value={id} />
-      <label>
-        Add a note
-        <textarea name="body" rows={3} required placeholder="Only staff can see notes." />
-      </label>
-      <div className="admin-form-actions">
-        <Status state={state} />
-        <button type="submit" className="btn btn-warm" disabled={pending}>
-          {pending ? 'Saving…' : 'Add note'}
         </button>
       </div>
     </form>
