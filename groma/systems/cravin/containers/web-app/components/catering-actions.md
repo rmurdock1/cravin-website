@@ -12,7 +12,7 @@ groma:
 description: The checked server actions behind every catering button.
 ---
 
-Moving a stage, logging a call, adding a note, saving a quote or details, adding a request by hand, and deleting a customer. Each one checks the person's role, writes a timeline entry, and records an audit row.
+Moving a stage (one order or many ticked on the board), marking old orders verified, logging a call, adding a note, saving a quote or details, adding a request by hand, and deleting a customer. Each one checks the person's role, writes a timeline entry, and records an audit row.
 
 ## Relationships
 
