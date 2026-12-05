@@ -10,9 +10,12 @@ import {
   labelOf,
   leadValueCents,
   locationLabel,
+  CATERING_DOC_COLUMNS,
+  type CateringDocument,
   type Stage,
 } from '@/lib/catering';
 import { CustomerForm, DeleteCustomerButton } from '../../LeadControls';
+import { Documents } from '../../Documents';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,7 +35,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
   const { id } = await params;
   const { supabase, profile } = await requireCateringStaff();
 
-  const [{ data: customer }, { data: leadRows }, { data: stats }] = await Promise.all([
+  const [{ data: customer }, { data: leadRows }, { data: stats }, { data: docRows }] = await Promise.all([
     supabase.from('catering_customers').select('*').eq('id', id).single(),
     supabase
       .from('catering_leads')
@@ -40,9 +43,14 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
       .eq('customer_id', id)
       .order('created_at', { ascending: false }),
     supabase.from('catering_customer_stats').select('*').eq('customer_id', id).maybeSingle(),
+    supabase.from('catering_documents').select(CATERING_DOC_COLUMNS).eq('customer_id', id).order('created_at', { ascending: false }),
   ]);
   if (!customer) notFound();
   const leads = (leadRows ?? []) as CustomerLead[];
+  const docs = (docRows ?? []) as CateringDocument[];
+  const orderOptions = leads
+    .filter((l) => l.stage !== 'spam')
+    .map((l) => ({ id: l.id, label: `${labelOf(STAGES, l.stage)} order, ${formatEventDate(l.event_date)}` }));
   const phoneHref = customer.phone?.replace(/[^\d+]/g, '');
 
   return (
@@ -129,6 +137,12 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
             })}
           </div>
         )}
+      </section>
+
+      <section className="admin-applicant-block">
+        <h2>Invoices and files</h2>
+        <p className="admin-hint">Stored privately. Links expire after a minute and every view is logged.</p>
+        <Documents docs={docs} customerId={customer.id} orders={orderOptions} />
       </section>
 
       <section className="admin-applicant-block">

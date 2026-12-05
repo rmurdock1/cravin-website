@@ -19,6 +19,8 @@ import {
   SOURCES,
   STAGES,
   BULK_STAGES,
+  CATERING_DOC_BUCKET,
+  isDocKind,
   type Stage,
 } from '@/lib/catering';
 
@@ -325,14 +327,19 @@ export async function deleteCustomer(id: string): Promise<ActionState> {
   const { data: customer } = await admin.from('catering_customers').select('id').eq('id', id).maybeSingle();
   if (!customer) return { ok: false, message: 'That customer no longer exists.' };
 
+  // Document rows go with the customer (cascade); their files are removed after.
+  const { data: docs } = await admin.from('catering_documents').select('storage_path').eq('customer_id', id);
   const { data: leads, error: leadErr } = await admin.from('catering_leads').delete().eq('customer_id', id).select('id, stage');
   if (leadErr) return { ok: false, message: leadErr.message };
   const { error } = await admin.from('catering_customers').delete().eq('id', id);
   if (error) return { ok: false, message: error.message };
+  const paths = (docs ?? []).map((d) => d.storage_path as string);
+  if (paths.length) await admin.storage.from(CATERING_DOC_BUCKET).remove(paths);
 
   // No name or contact details in the audit entry: the point of deleting is that they are gone.
   await logCateringAudit(ctx.user, 'catering_customer_delete', 'catering_customer', id, {
     requests_deleted: leads?.length ?? 0,
+    documents_deleted: paths.length,
     stages: (leads ?? []).map((l) => l.stage),
   });
   refresh();
@@ -417,4 +424,118 @@ export async function bulkMarkVerified(_prev: ActionState, fd: FormData): Promis
   for (const id of todo) await recordChanges(ctx, id, { not_verified: true }, { not_verified: false });
   refresh();
   return { ok: true, message: `Marked ${todo.length} as verified. Their amounts now count in the totals.` };
+}
+
+// ---------- Documents (invoices and other files on a customer) ----------
+// The browser uploads the file straight to the private bucket with the staff
+// member's own session (storage RLS applies), then records it here.
+
+const DOC_PATH = /^[0-9a-f-]{36}\/[0-9a-f-]{36}-[\w.\-]{1,120}$/i;
+
+function docRefresh(customerId: string, leadId: string | null) {
+  revalidatePath(`/admin/catering/customers/${customerId}`);
+  if (leadId) revalidatePath(`/admin/catering/${leadId}`);
+}
+
+export async function recordCateringDocument(input: {
+  customer_id: string;
+  lead_id: string | null;
+  storage_path: string;
+  file_name: string;
+  mime_type: string | null;
+  size_bytes: number | null;
+  kind: string;
+  title: string;
+  invoice_number: string;
+  amount: string;
+  paid_on: string;
+  payment_method: string;
+}): Promise<ActionState> {
+  const ctx = await requireCateringStaff();
+  const trim = (v: string, max: number) => (v ?? '').trim().slice(0, max) || null;
+  const removeUpload = () => ctx.supabase.storage.from(CATERING_DOC_BUCKET).remove([input.storage_path]);
+
+  if (!isUuid(input.customer_id) || (input.lead_id && !isUuid(input.lead_id))) return { ok: false, message: 'Unknown customer or order.' };
+  if (!DOC_PATH.test(input.storage_path) || !input.storage_path.startsWith(`${input.customer_id}/`)) {
+    return { ok: false, message: 'That upload path is not valid.' };
+  }
+  if (!isDocKind(input.kind)) return { ok: false, message: 'Choose what kind of file this is.' };
+  const paidOn = trim(input.paid_on, 10);
+  if (paidOn && !isYmd(paidOn)) return { ok: false, message: 'Paid on must be a date.' };
+
+  if (input.lead_id) {
+    const { data: lead } = await ctx.supabase.from('catering_leads').select('customer_id').eq('id', input.lead_id).maybeSingle();
+    if (lead?.customer_id !== input.customer_id) {
+      await removeUpload();
+      return { ok: false, message: 'That order belongs to a different customer.' };
+    }
+  }
+
+  const { error } = await ctx.supabase.from('catering_documents').insert({
+    customer_id: input.customer_id,
+    lead_id: input.lead_id || null,
+    kind: input.kind,
+    title: trim(input.title, 200) ?? input.file_name.slice(0, 200),
+    invoice_number: trim(input.invoice_number, 40),
+    amount_cents: dollarsToCents(trim(input.amount, 20)),
+    paid_on: paidOn,
+    payment_method: trim(input.payment_method, 80),
+    storage_path: input.storage_path,
+    file_name: input.file_name.slice(0, 200),
+    mime_type: input.mime_type,
+    size_bytes: input.size_bytes,
+    uploaded_by: ctx.user.id,
+  });
+  if (error) {
+    await removeUpload(); // don't strand the file
+    return { ok: false, message: `Couldn't save the file: ${error.message}` };
+  }
+
+  await logCateringAudit(ctx.user, 'catering_document_add', 'catering_customer', input.customer_id, {
+    lead_id: input.lead_id,
+    kind: input.kind,
+  });
+  docRefresh(input.customer_id, input.lead_id);
+  return { ok: true, message: 'Saved.' };
+}
+
+/** The bucket is private, so a 60 second signed link is the only way to open a file. Every view is logged. */
+export async function getCateringDocumentUrl(id: string): Promise<{ ok: true; url: string } | { ok: false; message: string }> {
+  const ctx = await requireCateringStaff();
+  if (!isUuid(id)) return { ok: false, message: 'File not found.' };
+  const { data: doc } = await ctx.supabase
+    .from('catering_documents')
+    .select('storage_path, customer_id')
+    .eq('id', id)
+    .maybeSingle();
+  if (!doc) return { ok: false, message: 'File not found.' };
+
+  const { data, error } = await ctx.supabase.storage.from(CATERING_DOC_BUCKET).createSignedUrl(doc.storage_path, 60);
+  if (error || !data) return { ok: false, message: error?.message ?? 'Could not open the file.' };
+
+  await logCateringAudit(ctx.user, 'catering_document_view', 'catering_customer', doc.customer_id, { document_id: id });
+  return { ok: true, url: data.signedUrl };
+}
+
+export async function deleteCateringDocument(id: string): Promise<ActionState> {
+  const ctx = await requireCateringStaff();
+  if (!isUuid(id)) return { ok: false, message: 'File not found.' };
+  const { data: doc } = await ctx.supabase
+    .from('catering_documents')
+    .select('storage_path, customer_id, lead_id, kind')
+    .eq('id', id)
+    .maybeSingle();
+  if (!doc) return { ok: false, message: 'File not found.' };
+
+  // Row first, so a failed delete never leaves a row pointing at a missing file.
+  const { error } = await ctx.supabase.from('catering_documents').delete().eq('id', id);
+  if (error) return { ok: false, message: error.message };
+  await ctx.supabase.storage.from(CATERING_DOC_BUCKET).remove([doc.storage_path]);
+
+  await logCateringAudit(ctx.user, 'catering_document_delete', 'catering_customer', doc.customer_id, {
+    lead_id: doc.lead_id,
+    kind: doc.kind,
+  });
+  docRefresh(doc.customer_id, doc.lead_id);
+  return { ok: true, message: 'Deleted.' };
 }
