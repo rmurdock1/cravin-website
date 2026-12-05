@@ -262,3 +262,36 @@ export const formatDateTime = (iso: string) =>
     minute: '2-digit',
     timeZone: 'America/New_York',
   });
+
+// ---------- Documents (invoices and other files on a customer) ----------
+
+export const CATERING_DOC_BUCKET = 'catering-documents';
+export const CATERING_DOC_MIME = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/heic'];
+export const CATERING_DOC_MAX_BYTES = 10 * 1024 * 1024;
+
+export const DOC_KINDS = [
+  { value: 'invoice', label: 'Invoice' },
+  { value: 'order_form', label: 'Order form' },
+  { value: 'receipt', label: 'Receipt' },
+  { value: 'other', label: 'Other' },
+] as const;
+export type DocKind = (typeof DOC_KINDS)[number]['value'];
+export const isDocKind = (v: unknown): v is DocKind => DOC_KINDS.some((k) => k.value === v);
+
+export interface CateringDocument {
+  id: string;
+  customer_id: string;
+  lead_id: string | null;
+  kind: DocKind;
+  title: string;
+  invoice_number: string | null;
+  amount_cents: number | null;
+  paid_on: string | null;
+  payment_method: string | null;
+  note: string | null;
+  file_name: string;
+  created_at: string;
+}
+
+export const CATERING_DOC_COLUMNS =
+  'id, customer_id, lead_id, kind, title, invoice_number, amount_cents, paid_on, payment_method, note, file_name, created_at';

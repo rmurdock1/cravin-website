@@ -15,6 +15,8 @@ import {
   labelOf,
   leadBadges,
   locationLabel,
+  CATERING_DOC_COLUMNS,
+  type CateringDocument,
   type Stage,
 } from '@/lib/catering';
 import type { CartLine } from '@/lib/catering-pricing';
@@ -23,6 +25,7 @@ import { BadgeList } from '../BadgeList';
 import type { Badge } from '@/lib/catering';
 import { DealForm, DetailsForm, StageButtons } from '../LeadControls';
 import { VerifyButton } from '../Selection';
+import { Documents } from '../Documents';
 import { ActivityFeed, Composer, OrderActions, type FeedItem, type FeedKind } from '../OrderControls';
 
 export const dynamic = 'force-dynamic';
@@ -219,7 +222,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
   const { id } = await params;
   const { supabase } = await requireCateringStaff();
 
-  const [{ data }, { data: eventRows }, rules, staff] = await Promise.all([
+  const [{ data }, { data: eventRows }, rules, staff, { data: docRows }] = await Promise.all([
     supabase
       .from('catering_leads')
       .select('*, customer:catering_customers(id, full_name, email, phone, company, marketing_opt_in, created_at)')
@@ -228,7 +231,9 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
     supabase.from('catering_lead_events').select('*').eq('lead_id', id).order('created_at', { ascending: false }),
     loadCateringRules(supabase),
     listCateringStaff(),
+    supabase.from('catering_documents').select(CATERING_DOC_COLUMNS).eq('lead_id', id).order('created_at', { ascending: false }),
   ]);
+  const docs = (docRows ?? []) as CateringDocument[];
   if (!data) notFound();
   const lead = data as unknown as LeadDetail;
   const c = lead.customer;
@@ -490,6 +495,12 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
               <Link href={`/admin/catering/customers/${c.id}`} className="order-side-link">
                 Open customer profile
               </Link>
+            </section>
+          )}
+          {c && (
+            <section className="order-card" id="invoices">
+              <h2>Invoices</h2>
+              <Documents docs={docs} customerId={c.id} leadId={lead.id} compact />
             </section>
           )}
           <section className="order-card">
