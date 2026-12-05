@@ -6,12 +6,12 @@ groma:
   id: web-app-catering-admin
 ---
 
-The board, the lead page, customers and settings, plus the checked actions behind every button and the shared catering rules.
+The board, the order page, customers and settings, plus the checked actions behind every button and the shared catering rules.
 
 ## Members
 
 - [Catering board](../systems/cravin/containers/web-app/components/catering-board.md "catering-board")
-- [Lead page](../systems/cravin/containers/web-app/components/catering-lead-page.md "catering-lead-page")
+- [Order page](../systems/cravin/containers/web-app/components/catering-lead-page.md "catering-lead-page")
 - [Customers and businesses](../systems/cravin/containers/web-app/components/catering-customer-pages.md "catering-customer-pages")
 - [Catering settings](../systems/cravin/containers/web-app/components/catering-settings.md "catering-settings")
 - [Catering actions](../systems/cravin/containers/web-app/components/catering-actions.md "catering-actions")

@@ -30,11 +30,15 @@ groma:
     - scanner: typescript
       file: app/admin/catering/loading.tsx
       symbol: Loading
+    - scanner: react
+      file: app/admin/catering/Selection.tsx
+    - scanner: typescript
+      file: app/admin/catering/Selection.tsx
   technology: React server components
-description: Every catering request by stage, with totals and filters.
+description: Every live catering request in one table, with totals, search and bulk moves.
 ---
 
-Golda's main screen: requests grouped New to Completed, summary totals, filters by store and date, and badges for requests that need a reply.
+Golda's main screen. Requests sit in a table grouped by stage (New to Completed), under summary totals for replies needed, open pipeline, booked amounts and upcoming events. Stage tabs filter the list; old imported orders that nobody has checked yet have their own "Old orders to check" tab, like Spam, so they stay out of the live stages and every total. Search and a Filters menu (store, event dates, needs reply) sit in the header. Flags on each row show only what needs someone: red for overdue, amber for time pressure. Ticking rows swaps the stage tabs for a selection bar that moves them to a stage or marks old orders verified together, through the catering actions.
 
 ## Relationships
 
@@ -42,3 +46,4 @@ Golda's main screen: requests grouped New to Completed, summary totals, filters 
 | --- | --- | --- | --- |
 | [app/admin/catering/page.tsx](../../../../../../app/admin/catering/page.tsx) | [lib/catering.ts](../../../../../../lib/catering.ts) | Applies badges and totals | Import |
 | [app/admin/catering/page.tsx](../../../../../../app/admin/catering/page.tsx) | [lib/supabase/server.ts](../../../../../../lib/supabase/server.ts) | Reads requests | Staff connection |
+| [app/admin/catering/Selection.tsx](../../../../../../app/admin/catering/Selection.tsx) | [app/admin/catering/actions.ts](../../../../../../app/admin/catering/actions.ts) | Moves ticked requests | Server actions |
