@@ -552,14 +552,15 @@
   display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 600; color: var(--text-muted);
 }
 .catering-filters input:not([type="checkbox"]), .catering-filters select,
-.catering-inline-form input, .catering-inline-form select, .catering-inline-form textarea {
+.catering-inline-form input, .catering-inline-form select, .catering-inline-form textarea,
+.catering-doc-form input:not([type="file"]), .catering-doc-form select {
   width: 100%; box-sizing: border-box; height: 44px; padding: 10px 12px;
   border-radius: var(--radius); border: 1px solid var(--border-light);
   background: var(--input-bg); color: var(--text); font-size: 14px; font-family: 'DM Sans', sans-serif;
 }
 .catering-inline-form textarea { height: auto; resize: vertical; }
 /* Same custom arrow as the other admin selects, so it sits inside the field with even padding. */
-.catering-filters select, .catering-inline-form select {
+.catering-filters select, .catering-inline-form select, .catering-doc-form select {
   appearance: none; -webkit-appearance: none; padding-right: 38px; cursor: pointer;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none'%3E%3Cpath d='M1 1.5l5 5 5-5' stroke='%23999' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-repeat: no-repeat; background-position: right 14px center;
@@ -994,6 +995,7 @@ a.catering-tcells:hover { background: var(--surface); }
 }
 .catering-doc-form label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: var(--text-muted); min-width: 0; }
 .catering-doc-form .is-wide { grid-column: 1 / -1; }
+.catering-doc-form input[type="file"] { font: inherit; font-size: 14px; font-weight: 400; color: var(--text); max-width: 100%; }
 .catering-doc-form-foot { display: flex; justify-content: flex-end; }
 /* The order page side column is narrow: one field per row, actions under the title. */
 .catering-docs.is-compact .catering-doc-form { grid-template-columns: 1fr; padding: 12px; }
