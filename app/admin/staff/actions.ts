@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { claudeKey } from '@/lib/anthropic-keys';
 import { redirect } from 'next/navigation';
 import { requireActiveStaff } from '@/lib/admin-auth';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -232,7 +233,7 @@ type ParseResult =
 /** Read a stored document and let Claude extract non-sensitive basics. Returns a
  *  DRAFT for human review — it never writes to the profile on its own. */
 export async function parseStaffDocument(documentId: string): Promise<ParseResult> {
-  if (!process.env.ANTHROPIC_API_KEY) {
+  if (!claudeKey('hr')) {
     return { ok: false, message: 'AI parsing is not configured yet (missing API key).' };
   }
   const { supabase, user } = await requireActiveStaff();

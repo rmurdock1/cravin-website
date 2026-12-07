@@ -93,11 +93,18 @@ It works without this part, checking the inbox every 30 minutes. This part makes
 
 It takes about 15 minutes. At Cravin's volume it stays inside Pub/Sub's free allowance.
 
-## A. Claude key (the person does this)
+## A. Claude keys (the person does this)
 
-1. In the Claude Console (console.anthropic.com), create an API key for the catering tool. Under **Limits**, set a monthly spend limit (for example $20; each email costs about 1 to 3 cents).
-2. In Netlify, add the variable `ANTHROPIC_API_KEY` with that key. Tick **Contains secret values**, same value for all deploy contexts, Functions scope included.
-3. Do not paste the key into any chat.
+Cravin's Claude keys live in their own **Cravin** workspace in the Claude Console (console.anthropic.com), apart from personal keys, with one key per job.
+
+1. In the Console, go to **Settings > Workspaces** and create a workspace named `Cravin`. Under its **Limits**, set a monthly spend limit (for example $25).
+2. In that workspace, create two API keys:
+   - `cravin-website-catering`: email intake (each email costs about 1 to 3 cents).
+   - `cravin-website-hr`: scanning staff documents into a profile draft.
+3. In Netlify, add each key as a variable, ticking **Contains secret values**, with the same value for all deploy contexts and the Functions scope included:
+   - `ANTHROPIC_API_KEY_CATERING`: the catering key.
+   - `ANTHROPIC_API_KEY_HR`: the HR key.
+4. Do not paste the keys into any chat. A key is shown only once; if it's lost, make a new one and delete the old one.
 
 ## B. Pub/Sub topic
 
@@ -137,6 +144,6 @@ In Google Cloud, project **Cravin Catering Tool**, signed in with the Workspace 
 ## If something goes wrong
 
 - **"Instant updates are not set up" after turning on**: the topic name must be exactly `catering-gmail` in project `cravin-catering-tool`, and `gmail-api-push@system.gserviceaccount.com` must be a Publisher on it.
-- **Emails reach the inbox but not Catering > Inbox**: check **Settings > Email intake** for a red message. `ANTHROPIC_API_KEY` missing means emails are saved but not read; they are read once the key is added.
+- **Emails reach the inbox but not Catering > Inbox**: check **Settings > Email intake** for a red message. `ANTHROPIC_API_KEY_CATERING` missing means emails are saved but not read; they are read once the key is added.
 - **"Not read yet" tab fills up**: click **Read again** on one. If it fails again, the message says why (often the Claude key or its spend limit).
 - The tool reads mail that arrives **after** intake is turned on. To add an older email, forward it to catering@cravinjc.com.

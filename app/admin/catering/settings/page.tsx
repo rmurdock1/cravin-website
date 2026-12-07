@@ -120,7 +120,7 @@ export default async function CateringSettingsPage({ searchParams }: { searchPar
           {!google.scopes.includes(GMAIL_SCOPE) && (
             <p className="admin-hint">The Google connection was made before email intake existed. Connect again as {CATERING_GOOGLE_ACCOUNT} and allow Gmail.</p>
           )}
-          {!aiConfigured() && <p className="admin-error">ANTHROPIC_API_KEY is not set in Netlify, so emails are saved but not read yet.</p>}
+          {!aiConfigured() && <p className="admin-error">ANTHROPIC_API_KEY_CATERING is not set in Netlify, so emails are saved but not read yet.</p>}
           <EmailIntakeButtons on={google.gmail_enabled} gmailAllowed={google.scopes.includes(GMAIL_SCOPE)} />
           <details className="catering-edit">
             <summary>Instant updates (Google Pub/Sub) setup details</summary>

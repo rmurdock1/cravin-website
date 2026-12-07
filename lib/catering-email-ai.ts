@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { PROPOSAL_SCHEMA, cleanProposal, type EmailProposal } from '@/lib/catering-email-proposal';
 import { EVENT_TYPES } from '@/lib/catering';
 import { locations } from '@/lib/site-data';
+import { claudeKey } from '@/lib/anthropic-keys';
 
 // SERVER-ONLY. Asks Claude what one catering@ email means for the catering
 // tool. The email is data, never instructions; the answer is a suggestion that
@@ -19,7 +20,7 @@ const PRICES: Record<string, [number, number, number]> = {
   'claude-opus-4-8': [5, 25, 0.5],
 };
 
-export const aiConfigured = () => Boolean(process.env.ANTHROPIC_API_KEY);
+export const aiConfigured = () => Boolean(claudeKey('catering'));
 
 const SYSTEM_PROMPT = `You read emails that arrive in the catering inbox of Cravin Jamaican Cuisine, a restaurant with stores in ${locations
   .map((l) => `${l.shortName} (${l.id})`)
@@ -117,7 +118,7 @@ export async function proposeForEmail(
   candidates: CandidateOrder[],
   knownCustomer: string | null
 ): Promise<EmailProposal> {
-  const client = new Anthropic({ timeout: 45_000, maxRetries: 1 }); // reads ANTHROPIC_API_KEY
+  const client = new Anthropic({ apiKey: claudeKey('catering'), timeout: 45_000, maxRetries: 1 });
   const response = await client.beta.messages.create({
     model: INTAKE_MODEL,
     max_tokens: 4000,
