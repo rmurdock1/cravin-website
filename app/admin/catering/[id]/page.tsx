@@ -57,6 +57,11 @@ interface LeadDetail {
   auto_reply_sent_at: string | null;
   attribution: Record<string, string> | null;
   created_at: string;
+  // Migration 0014; undefined until it is applied.
+  calendar_event_id?: string | null;
+  calendar_event_url?: string | null;
+  calendar_synced_at?: string | null;
+  calendar_error?: string | null;
   customer: {
     id: string;
     full_name: string;
@@ -509,6 +514,19 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
             <Line label="Came in by">{labelOf(SOURCES, lead.source)}</Line>
             <Line label="Received">{formatDateTime(lead.created_at)}</Line>
             <Line label="First reply">{lead.first_response_at ? formatDateTime(lead.first_response_at) : <span className="order-dim">None yet</span>}</Line>
+            {(lead.calendar_event_id || lead.calendar_error) && (
+              <Line label="Calendar">
+                {lead.calendar_error ? (
+                  <span className="admin-error">Not updated: {lead.calendar_error}</span>
+                ) : lead.calendar_event_url ? (
+                  <a href={lead.calendar_event_url} target="_blank" rel="noopener noreferrer">
+                    On the catering calendar
+                  </a>
+                ) : (
+                  'On the catering calendar'
+                )}
+              </Line>
+            )}
             {lead.auto_reply_sent_at && variantLabel && (
               <Line label="Automatic reply">
                 {variantLabel}, {formatDateTime(lead.auto_reply_sent_at)}

@@ -5,7 +5,7 @@ import { locations } from '@/lib/site-data';
 import type { CateringSettings } from '@/lib/catering';
 import { Status, useSubmit } from '../LeadControls';
 import type { ActionState } from '../actions';
-import { addClosure, removeClosure, saveSettings, sendSampleEmails } from './actions';
+import { addClosure, disconnectGoogle, removeClosure, saveSettings, sendSampleEmails, syncCalendarNow } from './actions';
 
 const list = (v: string[] | undefined) => (v ?? []).join(', ');
 
@@ -165,5 +165,38 @@ export function RemoveClosureButton({ id }: { id: string }) {
       </button>
       <Status state={state} />
     </>
+  );
+}
+
+/** Connect, sync and disconnect buttons for the catering@ Google account. */
+export function GoogleButtons({ connected }: { connected: boolean }) {
+  const [pending, startTransition] = useTransition();
+  const [state, setState] = useState<ActionState>(null);
+  return (
+    <div className="catering-quick-row">
+      {/* A plain link: the connect route sends the browser on to Google. */}
+      <a href="/api/google/connect" className={`btn ${connected ? 'btn-outline' : 'btn-warm'}`}>
+        {connected ? 'Connect again' : 'Connect the catering Google account'}
+      </a>
+      {connected && (
+        <>
+          <button type="button" className="btn btn-outline" disabled={pending} onClick={() => startTransition(async () => setState(await syncCalendarNow()))}>
+            {pending ? 'Syncing…' : 'Sync calendar now'}
+          </button>
+          <button
+            type="button"
+            className="btn btn-outline"
+            disabled={pending}
+            onClick={() => {
+              if (!window.confirm('Disconnect the Google account? Orders stop updating the calendar until it is connected again.')) return;
+              startTransition(async () => setState(await disconnectGoogle()));
+            }}
+          >
+            Disconnect
+          </button>
+        </>
+      )}
+      <Status state={state} />
+    </div>
   );
 }
