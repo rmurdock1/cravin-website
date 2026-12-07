@@ -324,7 +324,8 @@ export async function processNextEmail(db: SupabaseClient): Promise<ProcessOutco
     console.error('email intake:', row.id, message);
     await db
       .from('catering_emails')
-      .update({ status: 'error', error: message.slice(0, 500), claimed_at: null })
+      // claimed_at stays set, so the next try waits until the claim goes stale (a few minutes).
+      .update({ status: 'error', error: message.slice(0, 500), claimed_at: new Date().toISOString() })
       .eq('id', row.id);
     return 'failed';
   }
@@ -355,7 +356,12 @@ export async function runEmailIntake(budgetMs: number, opts: { fetch?: boolean; 
       if (r === 'none' || r === 'no_ai') break;
       if (r === 'proposed') out.proposed++;
       else if (r === 'ignored') out.ignored++;
-      else if (r === 'failed') out.failed++;
+      else if (r === 'failed') {
+        // Stop here: a failure is usually not about one email (a bad key, an
+        // outage), so the remaining tries wait for the next run.
+        out.failed++;
+        break;
+      }
     }
     const { count } = await db
       .from('catering_emails')

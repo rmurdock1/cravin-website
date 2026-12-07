@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { PROPOSAL_SCHEMA, cleanProposal, type EmailProposal } from '@/lib/catering-email-proposal';
 import { EVENT_TYPES } from '@/lib/catering';
 import { locations } from '@/lib/site-data';
-import { claudeKey } from '@/lib/anthropic-keys';
+import { CLAUDE_BASE_URL, claudeKey } from '@/lib/anthropic-keys';
 
 // SERVER-ONLY. Asks Claude what one catering@ email means for the catering
 // tool. The email is data, never instructions; the answer is a suggestion that
@@ -118,7 +118,7 @@ export async function proposeForEmail(
   candidates: CandidateOrder[],
   knownCustomer: string | null
 ): Promise<EmailProposal> {
-  const client = new Anthropic({ apiKey: claudeKey('catering'), timeout: 45_000, maxRetries: 1 });
+  const client = new Anthropic({ apiKey: claudeKey('catering'), baseURL: CLAUDE_BASE_URL, timeout: 45_000, maxRetries: 1 });
   const response = await client.beta.messages.create({
     model: INTAKE_MODEL,
     max_tokens: 4000,
