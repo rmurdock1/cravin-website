@@ -15,3 +15,8 @@ const ENV: Record<ClaudeFeature, string> = {
 
 export const claudeKey = (feature: ClaudeFeature): string | undefined =>
   process.env[ENV[feature]] || process.env.ANTHROPIC_API_KEY || undefined;
+
+/** Netlify's AI Gateway sets ANTHROPIC_BASE_URL in functions to route Claude
+ *  calls through Netlify, which rejects our own keys with an empty 401. Our
+ *  keys are Anthropic keys, so always call Anthropic directly. */
+export const CLAUDE_BASE_URL = 'https://api.anthropic.com';
