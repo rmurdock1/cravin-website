@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { requireCateringStaff, requireOwner } from '@/lib/admin-auth';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { logCateringAudit } from '@/lib/catering-server';
+import { removeFromCalendar, syncCustomerToCalendar, syncLeadsToCalendar } from '@/lib/catering-calendar-sync';
 import { findOrCreateCustomer, normalizeEmail, normalizePhone } from '@/lib/catering-customers';
 import { dollarsToCents } from '@/lib/catering-pricing';
 import { isYmd } from '@/lib/business-days';
@@ -26,7 +27,9 @@ import {
 
 // Every change to a lead writes a timeline event (as the staff member, through
 // RLS) and an audit_log row (service role). Stage timestamps such as
-// first_response_at are set by a database trigger (migration 0010).
+// first_response_at are set by a database trigger (migration 0010). Changes that
+// show on the catering@ Google Calendar (stage, date, time, guests, store,
+// customer) sync it right away; a Google failure never blocks the change.
 
 export type ActionState = { ok: boolean; message: string } | null;
 
@@ -56,7 +59,9 @@ async function moveStage(
   leadId: string,
   to: Stage,
   extra: Record<string, unknown> = {},
-  note?: string | null
+  note?: string | null,
+  /** Bulk moves sync the calendar once at the end instead. */
+  syncCalendar = true
 ): Promise<ActionState> {
   const { data: lead } = await ctx.supabase
     .from('catering_leads')
@@ -81,6 +86,7 @@ async function moveStage(
     });
   }
   await logCateringAudit(ctx.user, 'catering_stage_change', 'catering_lead', leadId, { from: lead.stage, to, ...extra });
+  if (lead.stage !== to && syncCalendar) await syncLeadsToCalendar([leadId]);
   refresh(leadId);
   return { ok: true, message: `Moved to ${labelOf(STAGES, to)}.` };
 }
@@ -216,6 +222,7 @@ export async function saveDetails(_prev: ActionState, fd: FormData): Promise<Act
   const { error } = await ctx.supabase.from('catering_leads').update(after).eq('id', leadId);
   if (error) return { ok: false, message: error.message };
   await recordChanges(ctx, leadId, before, after);
+  await syncLeadsToCalendar([leadId]);
   refresh(leadId);
   return { ok: true, message: 'Saved.' };
 }
@@ -281,6 +288,7 @@ export async function createManualLead(_prev: ActionState, fd: FormData): Promis
     body: `Added by hand (${labelOf(SOURCES, source)})`,
   });
   await logCateringAudit(ctx.user, 'catering_lead_create', 'catering_lead', lead.id, { source, stage });
+  if (stage === 'confirmed' || stage === 'completed') await syncLeadsToCalendar([lead.id]);
   refresh();
   redirect(`/admin/catering/${lead.id}`);
 }
@@ -310,6 +318,7 @@ export async function saveCustomer(_prev: ActionState, fd: FormData): Promise<Ac
     };
   }
   await logCateringAudit(ctx.user, 'catering_customer_update', 'catering_customer', id);
+  await syncCustomerToCalendar(id);
   revalidatePath(`/admin/catering/customers/${id}`);
   revalidatePath('/admin/catering/customers');
   return { ok: true, message: 'Saved.' };
@@ -329,6 +338,9 @@ export async function deleteCustomer(id: string): Promise<ActionState> {
 
   // Document rows go with the customer (cascade); their files are removed after.
   const { data: docs } = await admin.from('catering_documents').select('storage_path').eq('customer_id', id);
+  // Take their orders off the calendar first; once the rows are gone there is no record of the events.
+  const { data: onCalendar } = await admin.from('catering_leads').select('id').eq('customer_id', id).not('calendar_event_id', 'is', null);
+  await removeFromCalendar((onCalendar ?? []).map((l) => l.id as string));
   const { data: leads, error: leadErr } = await admin.from('catering_leads').delete().eq('customer_id', id).select('id, stage');
   if (leadErr) return { ok: false, message: leadErr.message };
   const { error } = await admin.from('catering_customers').delete().eq('id', id);
@@ -374,6 +386,7 @@ export async function bulkMoveStage(_prev: ActionState, fd: FormData): Promise<A
   if (error) return { ok: false, message: error.message };
 
   let moved = 0;
+  const movedIds: string[] = [];
   const failed: string[] = [];
   for (const lead of leads ?? []) {
     if (lead.stage === to) continue;
@@ -382,10 +395,14 @@ export async function bulkMoveStage(_prev: ActionState, fd: FormData): Promise<A
     if ((to === 'confirmed' || to === 'completed') && lead.final_cents === null && lead.quoted_cents !== null) {
       own.final_cents = lead.quoted_cents;
     }
-    const res = await moveStage(ctx, lead.id, to, own, 'Moved with others from the board');
-    if (res?.ok) moved++;
+    const res = await moveStage(ctx, lead.id, to, own, 'Moved with others from the board', false);
+    if (res?.ok) {
+      moved++;
+      movedIds.push(lead.id);
+    }
     else failed.push(res?.message ?? 'unknown error');
   }
+  await syncLeadsToCalendar(movedIds);
   refresh();
   const label = labelOf(STAGES, to);
   if (failed.length) {

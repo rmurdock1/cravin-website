@@ -8,6 +8,9 @@ import { locations } from '@/lib/site-data';
 import { DEFAULT_SETTINGS, parseSettings } from '@/lib/catering';
 import { buildAutoReply, buildStaffAlert, type EmailLead } from '@/lib/catering-emails';
 import { mailConfigured, sendMail } from '@/lib/mail';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { clearGoogleCache, getGoogleConnection, GOOGLE_CONNECTION_ID, revokeToken } from '@/lib/google';
+import { sweepCalendar } from '@/lib/catering-calendar-sync';
 import type { ActionState } from '../actions';
 
 // Owner-only catering settings and closure dates. Writes go through the
@@ -165,4 +168,42 @@ export async function sendSampleEmails(): Promise<ActionState> {
   const failed = results.find((r) => !r.ok);
   if (failed && !failed.ok) return { ok: false, message: `Could not send: ${failed.error}` };
   return { ok: true, message: `Sent ${emails.length} sample emails to ${to}.` };
+}
+
+// ---------- Google Calendar ----------
+
+/** Brings the catering@ calendar up to date now, instead of waiting for the
+ *  30-minute sweep. The first run after connecting adds every upcoming order. */
+export async function syncCalendarNow(): Promise<ActionState> {
+  const ctx = await requireOwner();
+  if (!(await getGoogleConnection())) return { ok: false, message: 'Connect the catering Google account first.' };
+  const r = await sweepCalendar(undefined, 100, 20_000);
+  if ('error' in r) return { ok: false, message: r.error ?? 'Could not read the orders.' };
+  await logCateringAudit(ctx.user, 'google_calendar_sync', 'catering_settings', GOOGLE_CONNECTION_ID, r);
+  refresh();
+  if (r.not_connected) return { ok: false, message: 'The Google account is not connected.' };
+  const parts = [
+    r.added && `${r.added} added`,
+    r.updated && `${r.updated} updated`,
+    r.removed && `${r.removed} removed`,
+    r.failed && `${r.failed} failed (see the order pages)`,
+    r.pending && `${r.pending} still to do (they sync within 30 minutes)`,
+  ].filter(Boolean);
+  return { ok: !r.failed, message: parts.length ? `Calendar: ${parts.join(', ')}.` : 'The calendar is already up to date.' };
+}
+
+/** Disconnects the Google account: revokes the token at Google and forgets it.
+ *  Events already on the calendar stay there. */
+export async function disconnectGoogle(): Promise<ActionState> {
+  const ctx = await requireOwner();
+  const admin = createAdminClient();
+  const { data } = await admin.from('google_connections').select('refresh_token_enc, account_email').eq('id', GOOGLE_CONNECTION_ID).maybeSingle();
+  if (!data) return { ok: true, message: 'Already disconnected.' };
+  await revokeToken(data.refresh_token_enc);
+  const { error } = await admin.from('google_connections').delete().eq('id', GOOGLE_CONNECTION_ID);
+  if (error) return { ok: false, message: error.message };
+  clearGoogleCache();
+  await logCateringAudit(ctx.user, 'google_disconnect', 'catering_settings', GOOGLE_CONNECTION_ID, { account: data.account_email });
+  refresh();
+  return { ok: true, message: 'Disconnected. Events already on the calendar were left there.' };
 }

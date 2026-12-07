@@ -5,7 +5,8 @@ import { locationLabel, parseSettings } from '@/lib/catering';
 import { upcomingHolidays } from '@/lib/holidays';
 import { mailConfigured } from '@/lib/mail';
 import { CateringNav } from '../CateringNav';
-import { AddClosureForm, AddSuggestionButton, RemoveClosureButton, SampleEmailButton, SettingsForm } from './SettingsForms';
+import { CATERING_GOOGLE_ACCOUNT, getGoogleConnection, googleConfigured } from '@/lib/google';
+import { AddClosureForm, AddSuggestionButton, GoogleButtons, RemoveClosureButton, SampleEmailButton, SettingsForm } from './SettingsForms';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,8 +17,23 @@ interface ClosureRow {
   reason: string | null;
 }
 
-export default async function CateringSettingsPage() {
+const GOOGLE_RESULTS: Record<string, { ok: boolean; text: string }> = {
+  connected: { ok: true, text: 'Google account connected. Use Sync calendar now to add the upcoming confirmed orders.' },
+  denied: { ok: false, text: 'Google access was not allowed, so nothing changed.' },
+  expired: { ok: false, text: 'That sign-in took too long or was opened in another browser. Try again.' },
+  wrong_domain: { ok: false, text: 'Use a cravinjc.com Google account (catering@cravinjc.com).' },
+  no_refresh: { ok: false, text: 'Google did not give lasting access. Try Connect again.' },
+  missing_scope: { ok: false, text: 'Calendar access was unticked on the Google screen. Connect again and leave it ticked.' },
+  not_configured: { ok: false, text: 'GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are not set in Netlify yet.' },
+  save_failed: { ok: false, text: 'Could not save the connection. Has migration 0014 been applied?' },
+  failed: { ok: false, text: 'Connecting to Google failed. Try again.' },
+};
+
+export default async function CateringSettingsPage({ searchParams }: { searchParams: Promise<{ google?: string }> }) {
   const { supabase, user } = await requireOwner();
+  const googleResult = GOOGLE_RESULTS[(await searchParams).google ?? ''];
+  const google = await getGoogleConnection();
+  const googleReady = googleConfigured();
   const today = nyParts(new Date()).ymd;
   const [{ data: rows }, { data: closureRows }] = await Promise.all([
     supabase.from('catering_settings').select('key, value'),
@@ -53,6 +69,24 @@ export default async function CateringSettingsPage() {
         </p>
         {mailReady && user.email && <SampleEmailButton email={user.email} />}
         <SettingsForm settings={settings} mailReady={mailReady} />
+      </section>
+
+      <section className="admin-applicant-block" id="google">
+        <h2>Google Calendar</h2>
+        <p className="admin-hint">
+          Confirmed orders go on the {CATERING_GOOGLE_ACCOUNT} calendar with the customer, guests, store and a link to the order. They
+          update when the order changes, turn grey when it is completed, and come off if it is lost. Prices are left off.
+        </p>
+        {googleResult && <p className={googleResult.ok ? 'admin-template-msg' : 'admin-error'}>{googleResult.text}</p>}
+        <p className={`catering-status ${google ? 'on' : 'off'}`}>
+          {google ? `Connected to ${google.account_email}.` : 'Not connected. Orders are not going on the calendar.'}
+          {!googleReady && ' GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are not set in Netlify yet.'}
+        </p>
+        {google && google.account_email !== CATERING_GOOGLE_ACCOUNT && (
+          <p className="admin-error">This is not {CATERING_GOOGLE_ACCOUNT}, so events go on {google.account_email}&apos;s calendar instead.</p>
+        )}
+        {google?.last_error && <p className="admin-error">Last problem: {google.last_error}</p>}
+        {googleReady && <GoogleButtons connected={Boolean(google)} />}
       </section>
 
       <section className="admin-applicant-block">
