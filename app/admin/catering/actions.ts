@@ -8,6 +8,8 @@ import { logCateringAudit } from '@/lib/catering-server';
 import { removeFromCalendar, syncCustomerToCalendar, syncLeadsToCalendar } from '@/lib/catering-calendar-sync';
 import { findOrCreateCustomer, normalizeEmail, normalizePhone } from '@/lib/catering-customers';
 import { dollarsToCents } from '@/lib/catering-pricing';
+import { CHANGE_FIELDS, type EmailProposal, type OrderChanges } from '@/lib/catering-email-proposal';
+import { kickEmailWorker } from '@/lib/catering-email-sync';
 import { isYmd } from '@/lib/business-days';
 import {
   LOST_REASONS,
@@ -555,4 +557,172 @@ export async function deleteCateringDocument(id: string): Promise<ActionState> {
   });
   docRefresh(doc.customer_id, doc.lead_id);
   return { ok: true, message: 'Deleted.' };
+}
+
+// ---------- Email intake (Catering > Inbox) ----------
+// Claude's suggestions are applied only here, by a staff member, with the
+// fields they ticked. Emails are read and marked through the service role
+// (staff have read-only access to catering_emails); order changes go through
+// the staff session like every other change above.
+
+function refreshInbox(leadId?: string) {
+  refresh(leadId);
+  revalidatePath('/admin/catering/inbox');
+}
+
+/** The value of one ticked field from the Inbox form, checked like saveDetails does. */
+function emailFieldValue(key: keyof OrderChanges, raw: string | null): OrderChanges[keyof OrderChanges] {
+  if (raw === null) return null;
+  switch (key) {
+    case 'event_date':
+      return isYmd(raw) ? raw : null;
+    case 'guest_count': {
+      const n = parseInt(raw, 10);
+      return Number.isInteger(n) && n >= 1 && n <= 100000 ? n : null;
+    }
+    case 'location':
+      return locationSlug(raw);
+    case 'event_type':
+      return isEventType(raw) ? raw : null;
+    case 'utensils_needed':
+      return raw === 'yes' ? true : raw === 'no' ? false : null;
+    default:
+      return raw.slice(0, 40);
+  }
+}
+
+export async function applyEmail(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  const ctx = await requireCateringStaff();
+  const admin = createAdminClient();
+  const emailId = String(fd.get('id') ?? '');
+  const { data: email } = await admin
+    .from('catering_emails')
+    .select('id, status, subject, from_email, from_name, body_text, proposal, matched_customer_id')
+    .eq('id', emailId)
+    .maybeSingle();
+  if (!email) return { ok: false, message: 'Email not found.' };
+  if (email.status === 'applied') return { ok: false, message: 'This email was already applied.' };
+  const proposal = (email.proposal ?? null) as EmailProposal | null;
+
+  const changes: Partial<OrderChanges> = {};
+  for (const f of CHANGE_FIELDS) {
+    if (fd.get(`use_${f.key}`) !== 'on') continue;
+    const v = emailFieldValue(f.key, str(fd, `val_${f.key}`, 60));
+    if (v === null) return { ok: false, message: `${f.label}: that value does not look right.` };
+    (changes as Record<string, unknown>)[f.key] = v;
+  }
+  const stage = fd.get('use_stage') === 'on' ? proposal?.stage ?? null : null;
+  const note = fd.get('use_note') === 'on' ? str(fd, 'note', 2000) : null;
+  const from = email.from_name ? `${email.from_name} <${email.from_email ?? ''}>` : email.from_email ?? 'unknown sender';
+  const timelineNote = [`Email from ${from}: ${email.subject ?? '(no subject)'}`, proposal?.summary, note].filter(Boolean).join('\n');
+
+  const target = String(fd.get('target') ?? 'new');
+  let leadId: string;
+  let customerId: string | null = email.matched_customer_id;
+
+  if (target !== 'new') {
+    const { data: before } = await ctx.supabase
+      .from('catering_leads')
+      .select('id, customer_id, location, event_date, event_time, guest_count, event_type, utensils_needed')
+      .eq('id', target)
+      .maybeSingle();
+    if (!before) return { ok: false, message: 'That order was not found.' };
+    leadId = before.id;
+    customerId = before.customer_id;
+    if (Object.keys(changes).length) {
+      const { error } = await ctx.supabase.from('catering_leads').update(changes).eq('id', leadId);
+      if (error) return { ok: false, message: error.message };
+      await recordChanges(ctx, leadId, before, changes);
+    }
+    await addEvent(ctx, leadId, { type: 'note', body: timelineNote, metadata: { email_id: email.id } });
+  } else {
+    if (!customerId) {
+      const fullName = str(fd, 'cust_full_name', 200);
+      const rawEmail = str(fd, 'cust_email', 254);
+      const phone = str(fd, 'cust_phone', 40);
+      if (!fullName) return { ok: false, message: 'Add the customer’s name.' };
+      if (rawEmail && !normalizeEmail(rawEmail)) return { ok: false, message: 'That email address does not look right.' };
+      if (!normalizeEmail(rawEmail) && !normalizePhone(phone)) return { ok: false, message: 'Add an email or a phone number for the customer.' };
+      const customer = await findOrCreateCustomer(ctx.supabase, {
+        full_name: fullName,
+        email: rawEmail,
+        phone,
+        company: str(fd, 'cust_company', 200),
+      });
+      if ('error' in customer) return { ok: false, message: customer.error };
+      customerId = customer.id;
+    }
+    const { data: lead, error } = await ctx.supabase
+      .from('catering_leads')
+      .insert({
+        customer_id: customerId,
+        source: 'email',
+        stage: 'new',
+        message: (email.body_text ?? '').slice(0, 5000) || null,
+        assigned_to: ctx.user.id,
+        ...changes,
+      })
+      .select('id')
+      .single();
+    if (error || !lead) return { ok: false, message: error?.message ?? 'Could not add the order.' };
+    leadId = lead.id;
+    await admin.from('catering_lead_events').insert({
+      lead_id: leadId,
+      type: 'created',
+      to_stage: 'new',
+      actor_id: ctx.user.id,
+      body: timelineNote,
+      metadata: { email_id: email.id },
+    });
+    await logCateringAudit(ctx.user, 'catering_lead_create', 'catering_lead', leadId, { source: 'email', email_id: email.id });
+  }
+
+  if (stage === 'confirmed') {
+    const { data } = await ctx.supabase.from('catering_leads').select('quoted_cents, final_cents').eq('id', leadId).single();
+    const extra = data && data.final_cents === null && data.quoted_cents !== null ? { final_cents: data.quoted_cents } : {};
+    await moveStage(ctx, leadId, 'confirmed', extra, 'Confirmed by email', false);
+  } else if (stage === 'lost') {
+    await moveStage(ctx, leadId, 'lost', { lost_reason: 'other: Cancelled by email' }, 'Cancelled by email', false);
+  }
+
+  await admin
+    .from('catering_emails')
+    .update({
+      status: 'applied',
+      applied_lead_id: leadId,
+      matched_customer_id: customerId,
+      reviewed_by: ctx.user.id,
+      reviewed_at: new Date().toISOString(),
+    })
+    .eq('id', email.id);
+  await logCateringAudit(ctx.user, 'catering_email_apply', 'catering_email', email.id, {
+    lead_id: leadId,
+    new_order: target === 'new',
+    fields: Object.keys(changes),
+    stage,
+  });
+  await syncLeadsToCalendar([leadId]);
+  refreshInbox(leadId);
+  return { ok: true, message: target === 'new' ? 'Added as a new order.' : 'Applied to the order.' };
+}
+
+/** Dismiss (not needed), move a skipped email back to review, or read a failed one again. */
+export async function reviewEmail(id: string, action: 'dismiss' | 'review' | 'retry'): Promise<ActionState> {
+  const ctx = await requireCateringStaff();
+  const admin = createAdminClient();
+  const update =
+    action === 'dismiss'
+      ? { status: 'dismissed', reviewed_by: ctx.user.id, reviewed_at: new Date().toISOString() }
+      : action === 'review'
+        ? { status: 'proposed', reviewed_by: null, reviewed_at: null }
+        : { status: 'pending', attempts: 0, error: null, claimed_at: null };
+  const { error } = await admin.from('catering_emails').update(update).eq('id', id).neq('status', 'applied');
+  if (error) return { ok: false, message: error.message };
+  await logCateringAudit(ctx.user, `catering_email_${action}`, 'catering_email', id);
+  if (action === 'retry') await kickEmailWorker();
+  refreshInbox();
+  return {
+    ok: true,
+    message: action === 'dismiss' ? 'Dismissed.' : action === 'review' ? 'Moved to To review.' : 'Reading it again. Refresh in a minute.',
+  };
 }

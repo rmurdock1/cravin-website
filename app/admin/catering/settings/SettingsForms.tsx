@@ -5,7 +5,17 @@ import { locations } from '@/lib/site-data';
 import type { CateringSettings } from '@/lib/catering';
 import { Status, useSubmit } from '../LeadControls';
 import type { ActionState } from '../actions';
-import { addClosure, disconnectGoogle, removeClosure, saveSettings, sendSampleEmails, syncCalendarNow } from './actions';
+import {
+  addClosure,
+  checkInboxNow,
+  disconnectGoogle,
+  removeClosure,
+  saveSettings,
+  sendSampleEmails,
+  syncCalendarNow,
+  turnOffEmailIntake,
+  turnOnEmailIntake,
+} from './actions';
 
 const list = (v: string[] | undefined) => (v ?? []).join(', ');
 
@@ -195,6 +205,43 @@ export function GoogleButtons({ connected }: { connected: boolean }) {
             Disconnect
           </button>
         </>
+      )}
+      <Status state={state} />
+    </div>
+  );
+}
+
+export function EmailIntakeButtons({ on, gmailAllowed }: { on: boolean; gmailAllowed: boolean }) {
+  const [pending, startTransition] = useTransition();
+  const [state, setState] = useState<ActionState>(null);
+  const run = (fn: () => Promise<ActionState>) => startTransition(async () => setState(await fn()));
+  return (
+    <div className="catering-quick-row">
+      {!gmailAllowed ? (
+        <a href="/api/google/connect" className="btn btn-warm">
+          Connect again to allow email
+        </a>
+      ) : on ? (
+        <>
+          <button type="button" className="btn btn-outline" disabled={pending} onClick={() => run(checkInboxNow)}>
+            {pending ? 'Checking…' : 'Check the inbox now'}
+          </button>
+          <button
+            type="button"
+            className="btn btn-outline"
+            disabled={pending}
+            onClick={() => {
+              if (!window.confirm('Turn off email intake? New catering@ mail stops showing up in the Inbox.')) return;
+              run(turnOffEmailIntake);
+            }}
+          >
+            Turn off
+          </button>
+        </>
+      ) : (
+        <button type="button" className="btn btn-warm" disabled={pending} onClick={() => run(turnOnEmailIntake)}>
+          {pending ? 'Turning on…' : 'Turn on email intake'}
+        </button>
       )}
       <Status state={state} />
     </div>

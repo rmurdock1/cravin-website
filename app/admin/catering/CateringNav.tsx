@@ -6,11 +6,12 @@ export function CateringNav({
   active,
   isOwner = false,
 }: {
-  active: 'leads' | 'customers' | 'new' | 'settings';
+  active: 'leads' | 'inbox' | 'customers' | 'new' | 'settings';
   isOwner?: boolean;
 }) {
   const tabs = [
     { key: 'leads', href: '/admin/catering', label: 'Orders' },
+    { key: 'inbox', href: '/admin/catering/inbox', label: 'Inbox' },
     { key: 'customers', href: '/admin/catering/customers', label: 'Customers' },
     ...(isOwner ? [{ key: 'settings', href: '/admin/catering/settings', label: 'Settings' }] : []),
   ];

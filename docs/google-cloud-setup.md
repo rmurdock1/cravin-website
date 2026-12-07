@@ -82,3 +82,61 @@ Reply in the Claude Code session with "Google Cloud setup done". Do not paste th
 - **"redirect_uri_mismatch"**: the redirect URI in step 5 does not exactly match. Check for a missing `www`, a trailing slash or `http` instead of `https`.
 - **"This app is blocked" or "admin_policy_enforced"**: the Workspace admin has limited third-party apps. In the Google Admin console, go to **Security > Access and data control > API controls > Manage third-party app access**, find `Cravin Catering Tool` and set it to **Trusted**.
 - **The Settings page says GOOGLE_CLIENT_ID is not set**: the Netlify variables were added after the last deploy. Trigger a new deploy.
+
+---
+
+# Part 2: Email intake (instant updates from the catering@ inbox)
+
+Email intake reads new mail in catering@cravinjc.com, including emails staff forward to it, and suggests what each one means for the catering tool in **Catering > Inbox**. Nothing changes until a staff member clicks Apply.
+
+It works without this part, checking the inbox every 30 minutes. This part makes new mail show up within about a minute: Gmail tells Google Pub/Sub when mail arrives, and Pub/Sub tells the website.
+
+It takes about 15 minutes. At Cravin's volume it stays inside Pub/Sub's free allowance.
+
+## A. Claude key (the person does this)
+
+1. In the Claude Console (console.anthropic.com), create an API key for the catering tool. Under **Limits**, set a monthly spend limit (for example $20; each email costs about 1 to 3 cents).
+2. In Netlify, add the variable `ANTHROPIC_API_KEY` with that key. Tick **Contains secret values**, same value for all deploy contexts, Functions scope included.
+3. Do not paste the key into any chat.
+
+## B. Pub/Sub topic
+
+In Google Cloud, project **Cravin Catering Tool**, signed in with the Workspace admin account:
+
+1. Go to **APIs & Services > Library**, search **Cloud Pub/Sub API** and click **Enable** (skip if already on). Also make sure **Gmail API** is enabled.
+2. Go to **Pub/Sub > Topics** and click **Create topic**.
+   - Topic ID: `catering-gmail`
+   - Untick **Add a default subscription**.
+   - Click **Create**.
+3. On the new topic's page, open the **Permissions** tab (or **Show info panel > Permissions**) and click **Add principal**.
+   - New principal: `gmail-api-push@system.gserviceaccount.com`
+   - Role: **Pub/Sub Publisher**
+   - Click **Save**. If an organization policy blocks it ("Domain restricted sharing"), the Workspace admin must allow it: **IAM & Admin > Organization policies > Domain restricted sharing**, edit for this project, and add Google's `gmail-api-push` account or set the policy to allow all for this project.
+
+## C. Push subscription
+
+1. In the website, go to **Admin > Catering > Settings > Email intake** and open **Instant updates (Google Pub/Sub) setup details**. Copy the **Push endpoint** address. It contains a private token: copy it straight into Google Cloud, and do not paste it into a chat.
+2. In Google Cloud, **Pub/Sub > Subscriptions > Create subscription**.
+   - Subscription ID: `catering-gmail-push`
+   - Topic: `projects/cravin-catering-tool/topics/catering-gmail`
+   - Delivery type: **Push**
+   - Endpoint URL: paste the address from step 1.
+   - Leave authentication off.
+   - Message retention: 1 day. Expiration: **Never expire**.
+   - Acknowledgement deadline: 30 seconds.
+   - Retry policy: **Retry after exponential backoff delay**.
+   - Click **Create**.
+
+## D. Turn it on (an Admin on the website)
+
+1. Apply migration `supabase/migrations/0015_email_intake.sql` in the Supabase SQL editor (if not done yet).
+2. **Catering > Settings > Google Calendar**: click **Connect again**, sign in as **catering@cravinjc.com**, and on Google's screen allow both the calendar and **Read your email** (read-only: the tool never sends, labels or deletes mail).
+3. **Settings > Email intake**: click **Turn on email intake**. It should say new mail shows up within a minute. If it says instant updates are not set up, check B and C, then click **Turn off** and turn it on again.
+4. Send a test email to catering@cravinjc.com from a personal address (for example "Can you cater lunch for 25 at White Plains next Friday?"). Within a minute or two it should appear in **Catering > Inbox**. Dismiss it after checking.
+
+## If something goes wrong
+
+- **"Instant updates are not set up" after turning on**: the topic name must be exactly `catering-gmail` in project `cravin-catering-tool`, and `gmail-api-push@system.gserviceaccount.com` must be a Publisher on it.
+- **Emails reach the inbox but not Catering > Inbox**: check **Settings > Email intake** for a red message. `ANTHROPIC_API_KEY` missing means emails are saved but not read; they are read once the key is added.
+- **"Not read yet" tab fills up**: click **Read again** on one. If it fails again, the message says why (often the Claude key or its spend limit).
+- The tool reads mail that arrives **after** intake is turned on. To add an older email, forward it to catering@cravinjc.com.
