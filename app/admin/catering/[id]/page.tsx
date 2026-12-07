@@ -227,7 +227,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
   const { id } = await params;
   const { supabase } = await requireCateringStaff();
 
-  const [{ data }, { data: eventRows }, rules, staff, { data: docRows }] = await Promise.all([
+  const [{ data }, { data: eventRows }, rules, staff, { data: docRows }, { data: emailRows }] = await Promise.all([
     supabase
       .from('catering_leads')
       .select('*, customer:catering_customers(id, full_name, email, phone, company, marketing_opt_in, created_at)')
@@ -237,7 +237,23 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
     loadCateringRules(supabase),
     listCateringStaff(),
     supabase.from('catering_documents').select(CATERING_DOC_COLUMNS).eq('lead_id', id).order('created_at', { ascending: false }),
+    // Emails applied to this order from Catering > Inbox (none before migration 0015).
+    supabase
+      .from('catering_emails')
+      .select('id, received_at, from_name, from_email, subject, body_text, proposal')
+      .eq('applied_lead_id', id)
+      .order('received_at', { ascending: false })
+      .limit(20),
   ]);
+  const orderEmails = (emailRows ?? []) as {
+    id: string;
+    received_at: string;
+    from_name: string | null;
+    from_email: string | null;
+    subject: string | null;
+    body_text: string | null;
+    proposal: { summary?: string } | null;
+  }[];
   const docs = (docRows ?? []) as CateringDocument[];
   if (!data) notFound();
   const lead = data as unknown as LeadDetail;
@@ -506,6 +522,24 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
             <section className="order-card" id="invoices">
               <h2>Invoices</h2>
               <Documents docs={docs} customerId={c.id} leadId={lead.id} compact />
+            </section>
+          )}
+          {orderEmails.length > 0 && (
+            <section className="order-card" id="emails">
+              <h2>Emails</h2>
+              {orderEmails.map((m) => (
+                <details key={m.id} className="order-email">
+                  <summary>
+                    <strong>{m.subject || '(no subject)'}</strong>
+                    <span className="order-dim">
+                      {' '}
+                      {m.from_name || m.from_email} · {formatDateTime(m.received_at)}
+                    </span>
+                  </summary>
+                  {m.proposal?.summary && <p>{m.proposal.summary}</p>}
+                  <pre className="catering-inbox-body">{m.body_text || '(no text)'}</pre>
+                </details>
+              ))}
             </section>
           )}
           <section className="order-card">

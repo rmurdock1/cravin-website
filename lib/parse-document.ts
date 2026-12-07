@@ -1,4 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
+import { claudeKey } from '@/lib/anthropic-keys';
 import { BUCKET, EMPLOYMENT_TYPES, LOCATIONS, type ParsedFields } from '@/lib/staff-data';
 
 export type { ParsedFields };
@@ -108,7 +109,7 @@ export async function parseDocumentBytes(
   bytes: ArrayBuffer,
   mimeType: string
 ): Promise<ParsedFields> {
-  const client = new Anthropic(); // reads ANTHROPIC_API_KEY from the server env
+  const client = new Anthropic({ apiKey: claudeKey('hr') });
   const data = Buffer.from(bytes).toString('base64');
 
   const docBlock =

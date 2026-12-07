@@ -11,6 +11,7 @@ import { mailConfigured, sendMail } from '@/lib/mail';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { clearGoogleCache, getGoogleConnection, GOOGLE_CONNECTION_ID, revokeToken } from '@/lib/google';
 import { sweepCalendar } from '@/lib/catering-calendar-sync';
+import { runEmailIntake, startEmailIntake, stopEmailIntake } from '@/lib/catering-email-sync';
 import type { ActionState } from '../actions';
 
 // Owner-only catering settings and closure dates. Writes go through the
@@ -206,4 +207,44 @@ export async function disconnectGoogle(): Promise<ActionState> {
   await logCateringAudit(ctx.user, 'google_disconnect', 'catering_settings', GOOGLE_CONNECTION_ID, { account: data.account_email });
   refresh();
   return { ok: true, message: 'Disconnected. Events already on the calendar were left there.' };
+}
+
+// ---------- Email intake ----------
+
+function refreshInbox() {
+  refresh();
+  revalidatePath('/admin/catering/inbox');
+}
+
+/** Starts reading new catering@ mail (Gmail push if Pub/Sub is set up, otherwise every 30 minutes). */
+export async function turnOnEmailIntake(): Promise<ActionState> {
+  const ctx = await requireOwner();
+  const r = await startEmailIntake();
+  if (r.ok) await logCateringAudit(ctx.user, 'email_intake_on', 'catering_settings', GOOGLE_CONNECTION_ID);
+  refreshInbox();
+  return r;
+}
+
+export async function turnOffEmailIntake(): Promise<ActionState> {
+  const ctx = await requireOwner();
+  const r = await stopEmailIntake();
+  await logCateringAudit(ctx.user, 'email_intake_off', 'catering_settings', GOOGLE_CONNECTION_ID);
+  refreshInbox();
+  return r;
+}
+
+/** Reads new mail right away and asks Claude about what's waiting, for up to about 40 seconds. */
+export async function checkInboxNow(): Promise<ActionState> {
+  await requireOwner();
+  const r = await runEmailIntake(40_000);
+  refreshInbox();
+  if (r.error) return { ok: false, message: r.error };
+  const parts = [
+    `${r.fetched} new email${r.fetched === 1 ? '' : 's'}`,
+    r.proposed && `${r.proposed} to review in the Inbox`,
+    r.ignored && `${r.ignored} not about catering`,
+    r.failed && `${r.failed} could not be read`,
+    r.remaining && 'more are still being read',
+  ].filter(Boolean);
+  return { ok: !r.failed, message: `${parts.join(', ')}.` };
 }

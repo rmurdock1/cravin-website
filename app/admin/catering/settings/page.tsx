@@ -5,8 +5,19 @@ import { locationLabel, parseSettings } from '@/lib/catering';
 import { upcomingHolidays } from '@/lib/holidays';
 import { mailConfigured } from '@/lib/mail';
 import { CateringNav } from '../CateringNav';
-import { CATERING_GOOGLE_ACCOUNT, getGoogleConnection, googleConfigured } from '@/lib/google';
-import { AddClosureForm, AddSuggestionButton, GoogleButtons, RemoveClosureButton, SampleEmailButton, SettingsForm } from './SettingsForms';
+import { CATERING_GOOGLE_ACCOUNT, GMAIL_SCOPE, getGoogleConnection, googleConfigured } from '@/lib/google';
+import { GMAIL_TOPIC, gmailPushUrl } from '@/lib/catering-email-sync';
+import { aiConfigured } from '@/lib/catering-email-ai';
+import { formatDateTime } from '@/lib/catering';
+import {
+  AddClosureForm,
+  AddSuggestionButton,
+  EmailIntakeButtons,
+  GoogleButtons,
+  RemoveClosureButton,
+  SampleEmailButton,
+  SettingsForm,
+} from './SettingsForms';
 
 export const dynamic = 'force-dynamic';
 
@@ -88,6 +99,43 @@ export default async function CateringSettingsPage({ searchParams }: { searchPar
         {google?.last_error && <p className="admin-error">Last problem: {google.last_error}</p>}
         {googleReady && <GoogleButtons connected={Boolean(google)} />}
       </section>
+
+      {google && (
+        <section className="admin-applicant-block" id="email-intake">
+          <h2>Email intake</h2>
+          <p className="admin-hint">
+            New mail to {CATERING_GOOGLE_ACCOUNT}, including emails staff forward to it, is read by Claude. Emails about catering show up
+            in Catering &gt; Inbox with the customer and order they belong to and what should change. Nothing changes until someone
+            clicks Apply. Mail that was already in the inbox before intake was turned on is not read; forward it to {CATERING_GOOGLE_ACCOUNT}{' '}
+            to add it.
+          </p>
+          <p className={`catering-status ${google.gmail_enabled ? 'on' : 'off'}`}>
+            {google.gmail_enabled ? 'Email intake is on.' : 'Email intake is off.'}
+            {google.gmail_enabled &&
+              (google.gmail_watch_expires_at
+                ? ' New mail shows up within a minute.'
+                : ' Instant updates are not set up, so new mail is read every 30 minutes.')}
+            {google.gmail_checked_at && ` Last checked ${formatDateTime(google.gmail_checked_at)}.`}
+          </p>
+          {!google.scopes.includes(GMAIL_SCOPE) && (
+            <p className="admin-hint">The Google connection was made before email intake existed. Connect again as {CATERING_GOOGLE_ACCOUNT} and allow Gmail.</p>
+          )}
+          {!aiConfigured() && <p className="admin-error">ANTHROPIC_API_KEY_CATERING is not set in Netlify, so emails are saved but not read yet.</p>}
+          <EmailIntakeButtons on={google.gmail_enabled} gmailAllowed={google.scopes.includes(GMAIL_SCOPE)} />
+          <details className="catering-edit">
+            <summary>Instant updates (Google Pub/Sub) setup details</summary>
+            <p className="admin-hint">
+              Topic: <code>{GMAIL_TOPIC}</code>
+            </p>
+            <p className="admin-hint">
+              Push endpoint for the subscription (keep it private; it only lets Google wake the inbox check):
+              <br />
+              <code style={{ wordBreak: 'break-all' }}>{gmailPushUrl() ?? 'Not available'}</code>
+            </p>
+            <p className="admin-hint">Steps are in docs/google-cloud-setup.md, part 2. After setting it up, turn intake off and on again.</p>
+          </details>
+        </section>
+      )}
 
       <section className="admin-applicant-block">
         <h2>Closed days</h2>

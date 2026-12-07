@@ -1,0 +1,118 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  contactsIn,
+  extractBody,
+  forwardedSender,
+  htmlToText,
+  parseAddress,
+  parseGmailMessage,
+  type GmailMessage,
+} from './catering-email-parse';
+import { changedFields, cleanProposal } from './catering-email-proposal';
+
+const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_');
+
+function message(over: { from: string; body: string; labels?: string[]; html?: boolean; headers?: { name: string; value: string }[] }): GmailMessage {
+  return {
+    id: 'm1',
+    threadId: 't1',
+    labelIds: over.labels ?? ['INBOX', 'UNREAD'],
+    internalDate: String(Date.parse('2026-12-07T15:00:00Z')),
+    snippet: over.body.slice(0, 50),
+    payload: {
+      mimeType: 'multipart/alternative',
+      headers: [
+        { name: 'From', value: over.from },
+        { name: 'To', value: 'catering@cravinjc.com' },
+        { name: 'Subject', value: 'Lunch order' },
+        ...(over.headers ?? []),
+      ],
+      parts: over.html
+        ? [{ mimeType: 'text/html', body: { data: b64(over.body) } }]
+        : [
+            { mimeType: 'text/plain', body: { data: b64(over.body) } },
+            { mimeType: 'text/html', body: { data: b64(`<p>${over.body}</p>`) } },
+          ],
+    },
+  };
+}
+
+test('parseAddress handles names, quotes and bare addresses', () => {
+  assert.deepEqual(parseAddress('Jane Doe <Jane@Acme.com>'), { name: 'Jane Doe', email: 'jane@acme.com' });
+  assert.deepEqual(parseAddress('"Doe, Jane" <jane@acme.com>'), { name: 'Doe, Jane', email: 'jane@acme.com' });
+  assert.deepEqual(parseAddress('jane@acme.com'), { name: null, email: 'jane@acme.com' });
+  assert.deepEqual(parseAddress(null), { name: null, email: null });
+});
+
+test('extractBody prefers plain text and falls back to HTML as text', () => {
+  const plain = message({ from: 'a@b.com', body: 'Hello\r\nthere' });
+  assert.equal(extractBody(plain.payload), 'Hello\nthere');
+  const html = message({ from: 'a@b.com', body: '<div>Hi&nbsp;team</div><p>40 guests &amp; drinks</p><style>p{}</style>', html: true });
+  assert.equal(extractBody(html.payload), 'Hi team\n40 guests & drinks');
+  assert.equal(htmlToText('a<br>b'), 'a\nb');
+});
+
+test('a staff forward is credited to the original customer', () => {
+  const body = 'FYI see below\n\n---------- Forwarded message ---------\nFrom: Maria Lopez <maria@acme.com>\nDate: Mon, Dec 7\nSubject: Lunch\n\nCan we do 40 people?';
+  assert.deepEqual(forwardedSender(body), { name: 'Maria Lopez', email: 'maria@acme.com' });
+  const p = parseGmailMessage(message({ from: 'Golda <golda@cravinjc.com>', body }));
+  assert.equal(p.from_email, 'maria@acme.com');
+  assert.equal(p.from_name, 'Maria Lopez');
+  assert.equal(p.forwarded_by, 'golda@cravinjc.com');
+  assert.equal(p.skip_reason, null);
+});
+
+test('rules skip mail that needs no AI', () => {
+  const own = parseGmailMessage(message({ from: 'Cravin <catering@cravinjc.com>', body: 'New catering lead: Jane' }));
+  assert.equal(own.skip_reason, 'Sent by the catering tool');
+  const promo = parseGmailMessage(message({ from: 'deals@shop.com', body: 'Sale', labels: ['INBOX', 'CATEGORY_PROMOTIONS'] }));
+  assert.equal(promo.skip_reason, 'Promotions or social');
+  const auto = parseGmailMessage(message({ from: 'jane@acme.com', body: 'Out of office', headers: [{ name: 'Auto-Submitted', value: 'auto-replied' }] }));
+  assert.equal(auto.skip_reason, 'Automatic reply');
+  const customer = parseGmailMessage(message({ from: 'jane@acme.com', body: 'Can you cater Friday?' }));
+  assert.equal(customer.skip_reason, null);
+  assert.equal(customer.received_at, '2026-12-07T15:00:00.000Z');
+});
+
+test('contactsIn finds customer emails and phones but not ours', () => {
+  const c = contactsIn('golda@cravinjc.com', 'Call Maria at (914) 555-0142 or maria@acme.com. Our store: (914) 432-7776, catering@cravinjc.com');
+  assert.deepEqual(c.emails, ['maria@acme.com']);
+  assert.deepEqual(c.phones, ['+19145550142']);
+});
+
+test('cleanProposal keeps valid fields and drops the rest', () => {
+  const p = cleanProposal(
+    {
+      about_catering: true,
+      kind: 'order_update',
+      summary: 'Maria wants 60 guests — not 40.',
+      customer: { full_name: 'Maria Lopez', email: 'MARIA@acme.com', phone: '914 555 0142', company: null },
+      lead_ref: 'O2',
+      match_confidence: 'high',
+      match_reason: 'same email',
+      changes: { event_date: '2026-12-21', event_time: '12-2pm', guest_count: 60, location: 'White Plains', event_type: 'party', utensils_needed: true },
+      stage: 'completed',
+      note: 'Vegetarian option for 5',
+    },
+    new Set(['O1', 'O2'])
+  );
+  assert.equal(p.lead_ref, 'O2');
+  assert.equal(p.customer.email, 'maria@acme.com');
+  assert.equal(p.changes.location, 'white-plains');
+  assert.equal(p.changes.event_type, null); // not one of ours
+  assert.equal(p.stage, null); // emails may only suggest confirmed or lost
+  assert.ok(!p.summary.includes('—'));
+
+  const unknownRef = cleanProposal({ about_catering: true, kind: 'x', lead_ref: 'O9', match_confidence: 'high', changes: { event_date: '12/21' } }, new Set(['O1']));
+  assert.equal(unknownRef.lead_ref, null);
+  assert.equal(unknownRef.match_confidence, null);
+  assert.equal(unknownRef.kind, 'other');
+  assert.equal(unknownRef.changes.event_date, null);
+});
+
+test('changedFields lists only details that differ from the order', () => {
+  const changes = { event_date: '2026-12-21', event_time: null, guest_count: 60, location: null, event_type: null, utensils_needed: false };
+  assert.deepEqual(changedFields(changes, { event_date: '2026-12-21', guest_count: 40, utensils_needed: null }), ['guest_count', 'utensils_needed']);
+  assert.deepEqual(changedFields(changes, null), ['event_date', 'guest_count', 'utensils_needed']);
+});

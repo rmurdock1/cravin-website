@@ -16,8 +16,11 @@ import { brand } from '@/lib/site-data';
 export const GOOGLE_CONNECTION_ID = 'catering';
 export const CATERING_GOOGLE_ACCOUNT = 'catering@cravinjc.com';
 
-/** Only what calendar sync needs. Email intake will add Gmail scopes later. */
-export const GOOGLE_SCOPES = ['openid', 'email', 'https://www.googleapis.com/auth/calendar.events'];
+export const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.events';
+/** Read-only: email intake never sends, labels or deletes mail. */
+export const GMAIL_SCOPE = 'https://www.googleapis.com/auth/gmail.readonly';
+/** Calendar sync needs the calendar scope; email intake also needs Gmail. */
+export const GOOGLE_SCOPES = ['openid', 'email', CALENDAR_SCOPE, GMAIL_SCOPE];
 
 export const googleConfigured = () => Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
 
@@ -49,16 +52,27 @@ export interface GoogleConnection {
   connected_at: string;
   last_error: string | null;
   last_error_at: string | null;
+  gmail_enabled: boolean;
+  gmail_history_id: string | null;
+  gmail_watch_expires_at: string | null;
+  gmail_checked_at: string | null;
 }
 
 /** The connected account, without the token. Null when nobody has connected one. */
 export async function getGoogleConnection(): Promise<GoogleConnection | null> {
-  const { data } = await createAdminClient()
+  const db = createAdminClient();
+  const base = 'account_email, scopes, calendar_id, connected_at, last_error, last_error_at';
+  const full = await db
     .from('google_connections')
-    .select('account_email, scopes, calendar_id, connected_at, last_error, last_error_at')
+    .select(`${base}, gmail_enabled, gmail_history_id, gmail_watch_expires_at, gmail_checked_at`)
     .eq('id', GOOGLE_CONNECTION_ID)
     .maybeSingle();
-  return (data as GoogleConnection | null) ?? null;
+  if (!full.error) return (full.data as GoogleConnection | null) ?? null;
+  // Before migration 0015 the Gmail columns don't exist yet.
+  const { data } = await db.from('google_connections').select(base).eq('id', GOOGLE_CONNECTION_ID).maybeSingle();
+  return data
+    ? { ...(data as Omit<GoogleConnection, 'gmail_enabled'>), gmail_enabled: false, gmail_history_id: null, gmail_watch_expires_at: null, gmail_checked_at: null }
+    : null;
 }
 
 // ---------- OAuth ----------
@@ -172,22 +186,23 @@ export const clearGoogleCache = () => {
   cached = null;
 };
 
-// ---------- Calendar ----------
+// ---------- API calls ----------
 
-export interface CalendarResult {
+export interface GoogleResult {
   status: number;
   body: Record<string, unknown> | null;
 }
+/** The calendar code uses this name. */
+export type CalendarResult = GoogleResult;
 
-/** One Calendar API call against the connected calendar. `path` starts after /events. */
-export async function calendarRequest(method: string, path: string, body?: unknown): Promise<CalendarResult> {
-  const { token, calendarId } = await accessToken();
-  const res = await fetch(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events${path}`, {
+async function googleFetch(url: string, method: string, body?: unknown, timeoutMs = 6_000): Promise<GoogleResult> {
+  const { token } = await accessToken();
+  const res = await fetch(url, {
     method,
     headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined,
     cache: 'no-store',
-    signal: AbortSignal.timeout(6_000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   const text = await res.text();
   let json: Record<string, unknown> | null = null;
@@ -197,4 +212,19 @@ export async function calendarRequest(method: string, path: string, body?: unkno
     json = null;
   }
   return { status: res.status, body: json };
+}
+
+/** One Calendar API call against the connected calendar. `path` starts after /events. */
+export async function calendarRequest(method: string, path: string, body?: unknown): Promise<GoogleResult> {
+  const { calendarId } = await accessToken();
+  return googleFetch(
+    `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events${path}`,
+    method,
+    body
+  );
+}
+
+/** One Gmail API call for the connected mailbox. `path` starts after /users/me. */
+export async function gmailRequest(method: string, path: string, body?: unknown): Promise<GoogleResult> {
+  return googleFetch(`https://gmail.googleapis.com/gmail/v1/users/me${path}`, method, body, 10_000);
 }

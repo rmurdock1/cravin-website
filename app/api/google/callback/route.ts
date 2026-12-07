@@ -4,7 +4,7 @@ import { NextResponse } from 'next/server';
 import { requireOwner } from '@/lib/admin-auth';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { logCateringAudit } from '@/lib/catering-server';
-import { clearGoogleCache, encryptToken, exchangeCode, GOOGLE_CONNECTION_ID, GOOGLE_SCOPES, googleOrigin } from '@/lib/google';
+import { CALENDAR_SCOPE, clearGoogleCache, encryptToken, exchangeCode, GOOGLE_CONNECTION_ID, googleOrigin } from '@/lib/google';
 
 // Step 2 of connecting the catering@ Google account: Google sends the browser
 // back here with a one-time code. Trade it for a refresh token, encrypt it and
@@ -35,8 +35,9 @@ export async function GET(request: Request) {
     const t = await exchangeCode(code, `${origin}/api/google/callback`);
     if (!t.email || !t.email.endsWith('@cravinjc.com')) return back('wrong_domain');
     if (!t.refreshToken) return back('no_refresh');
-    const missing = GOOGLE_SCOPES.filter((s) => s.startsWith('https://') && !t.scopes.includes(s));
-    if (missing.length) return back('missing_scope');
+    // Calendar access is required. Gmail (email intake) is optional: without it
+    // the Settings page asks to connect again before intake can be turned on.
+    if (!t.scopes.includes(CALENDAR_SCOPE)) return back('missing_scope');
 
     const { error } = await createAdminClient()
       .from('google_connections')
