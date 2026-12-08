@@ -1,94 +1,80 @@
 import Link from 'next/link';
 import { requireCateringStaff } from '@/lib/admin-auth';
 import { AdminBreadcrumb } from '@/components/admin/AdminBreadcrumb';
-import { formatDateTime, formatEventDate, labelOf, locationLabel, STAGES } from '@/lib/catering';
+import { formatDateTime, labelOf } from '@/lib/catering';
 import { getGoogleConnection } from '@/lib/google';
-import type { EmailProposal, OrderChanges } from '@/lib/catering-email-proposal';
+import { describeAutoApplied, EMAIL_KINDS, type AutoAppliedInfo, type EmailProposal } from '@/lib/catering-email-proposal';
 import { CateringNav } from '../CateringNav';
-import { EmailCard, EmailRowActions, type InboxEmail, type InboxOrder } from './EmailCard';
+import { EmailRowActions } from './EmailCard';
 
 export const dynamic = 'force-dynamic';
 
-const VIEWS = [
+const INBOX_VIEWS = [
   { key: 'review', label: 'To review', statuses: ['proposed'] },
   { key: 'skipped', label: 'Not catering', statuses: ['ignored'] },
   { key: 'done', label: 'Done', statuses: ['applied', 'dismissed'] },
   { key: 'problems', label: 'Not read yet', statuses: ['error', 'pending'] },
 ] as const;
-type ViewKey = (typeof VIEWS)[number]['key'];
+type ViewKey = (typeof INBOX_VIEWS)[number]['key'];
 
-const EMAIL_COLUMNS =
-  'id, status, received_at, from_name, from_email, forwarded_by, subject, snippet, body_text, skip_reason, error, attempts, proposal, matched_customer_id, matched_lead_id, match_method, applied_lead_id';
+const PAGE = 100;
+const BASE_COLUMNS = 'id, status, received_at, from_name, from_email, subject, snippet, skip_reason, error, attempts, proposal, matched_customer_id, applied_lead_id';
 
-interface LeadRow extends OrderChanges {
+interface Row {
   id: string;
-  customer_id: string;
-  stage: string;
-  created_at: string;
+  status: string;
+  received_at: string;
+  from_name: string | null;
+  from_email: string | null;
+  subject: string | null;
+  snippet: string | null;
+  skip_reason: string | null;
+  error: string | null;
+  attempts: number;
+  proposal: EmailProposal | null;
+  matched_customer_id: string | null;
+  applied_lead_id: string | null;
+  from_sweep?: boolean;
+  auto_applied?: AutoAppliedInfo | null;
 }
 
 export default async function InboxPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
   const { supabase, profile } = await requireCateringStaff();
   const sp = await searchParams;
-  const view: ViewKey = VIEWS.some((v) => v.key === sp.view) ? (sp.view as ViewKey) : 'review';
-  const statuses = VIEWS.find((v) => v.key === view)!.statuses;
+  const view: ViewKey = INBOX_VIEWS.some((v) => v.key === sp.view) ? (sp.view as ViewKey) : 'review';
+  const statuses = INBOX_VIEWS.find((v) => v.key === view)!.statuses;
   const since = new Date(Date.now() - 30 * 86400_000).toISOString();
+  const recentOnly = view === 'skipped' || view === 'done';
 
-  let query = supabase
-    .from('catering_emails')
-    .select(EMAIL_COLUMNS)
-    .in('status', [...statuses])
-    .order('received_at', { ascending: view === 'review' })
-    .limit(60);
-  if (view === 'skipped' || view === 'done') query = query.gte('received_at', since);
-  const [{ data: rows, error }, counts, google] = await Promise.all([
-    query,
+  const list = (columns: string, sweepColumns: boolean) => {
+    let q = supabase.from('catering_emails').select(columns, { count: 'exact' }).in('status', [...statuses]);
+    if (recentOnly) q = q.gte('processed_at', since);
+    // New mail before older mail from the sweep, newest first.
+    if (sweepColumns) q = q.order('from_sweep', { ascending: true });
+    return q.order('received_at', { ascending: false }).limit(PAGE);
+  };
+  const [first, counts, google] = await Promise.all([
+    list(`${BASE_COLUMNS}, from_sweep, auto_applied`, true),
     Promise.all(
-      VIEWS.map((v) =>
-        supabase
-          .from('catering_emails')
-          .select('id', { count: 'exact', head: true })
-          .in('status', [...v.statuses])
-          .gte('received_at', v.key === 'skipped' || v.key === 'done' ? since : '2000-01-01')
-      )
+      INBOX_VIEWS.map((v) => {
+        const q = supabase.from('catering_emails').select('id', { count: 'exact', head: true }).in('status', [...v.statuses]);
+        return v.key === 'skipped' || v.key === 'done' ? q.gte('processed_at', since) : q;
+      })
     ),
     getGoogleConnection(),
   ]);
-  const emails = (rows ?? []) as unknown as (InboxEmail & { proposal: EmailProposal | null; matched_customer_id: string | null })[];
+  // Before migration 0016 the sweep columns don't exist yet.
+  const res = first.error ? await list(BASE_COLUMNS, false) : first;
+  const { error, count } = res;
+  const emails = (res.data ?? []) as unknown as Row[];
 
-  // Customers and their orders, for the "Apply to" choice and the current values.
   const customerIds = [...new Set(emails.map((e) => e.matched_customer_id).filter(Boolean))] as string[];
-  const [{ data: customers }, { data: leads }] = await Promise.all([
-    customerIds.length
-      ? supabase.from('catering_customers').select('id, full_name, company').in('id', customerIds)
-      : Promise.resolve({ data: [] }),
-    customerIds.length
-      ? supabase
-          .from('catering_leads')
-          .select('id, customer_id, stage, created_at, location, event_date, event_time, guest_count, event_type, utensils_needed')
-          .in('customer_id', customerIds)
-          .neq('stage', 'spam')
-          .order('created_at', { ascending: false })
-          .limit(200)
-      : Promise.resolve({ data: [] }),
-  ]);
-  const customerById = new Map((customers ?? []).map((c) => [c.id, c as { id: string; full_name: string; company: string | null }]));
-  const ordersFor = (customerId: string | null): InboxOrder[] =>
-    ((leads ?? []) as LeadRow[])
-      .filter((l) => l.customer_id === customerId)
-      .slice(0, 12)
-      .map((l) => ({
-        id: l.id,
-        label: `${l.event_date ? formatEventDate(l.event_date) : 'No date'} · ${l.guest_count ? `${l.guest_count} guests` : 'guests not set'} · ${locationLabel(l.location)} · ${labelOf(STAGES, l.stage)}`,
-        current: {
-          event_date: l.event_date,
-          event_time: l.event_time,
-          guest_count: l.guest_count,
-          location: l.location,
-          event_type: l.event_type,
-          utensils_needed: l.utensils_needed,
-        },
-      }));
+  const { data: customers } = customerIds.length
+    ? await supabase.from('catering_customers').select('id, full_name, company').in('id', customerIds)
+    : { data: [] };
+  const customerById = new Map((customers ?? []).map((c) => [c.id as string, c as { full_name: string; company: string | null }]));
+
+  const empty = view === 'review' ? 'Nothing to review.' : view === 'problems' ? 'No problems.' : 'Nothing here in the last 30 days.';
 
   return (
     <main className="admin-wrap catering-wrap">
@@ -97,8 +83,8 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
         <div>
           <h1>Inbox</h1>
           <p className="admin-hint">
-            Emails to catering@cravinjc.com that Claude read as catering. Check each suggestion, untick anything that is wrong, then
-            Apply. Nothing changes until you do.
+            Emails to catering@cravinjc.com that Claude read as catering. Open one to check what it found and apply it to an order.
+            Nothing changes until you do.
           </p>
         </div>
       </div>
@@ -120,7 +106,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
       )}
 
       <div className="catering-view-toggle" role="tablist" aria-label="View">
-        {VIEWS.map((v, i) => (
+        {INBOX_VIEWS.map((v, i) => (
           <Link
             key={v.key}
             href={v.key === 'review' ? '/admin/catering/inbox' : `/admin/catering/inbox?view=${v.key}`}
@@ -133,52 +119,52 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
         ))}
       </div>
 
-      {emails.length === 0 && !error && (
-        <p className="admin-hint">
-          {view === 'review' ? 'Nothing to review.' : view === 'problems' ? 'No problems.' : 'Nothing here in the last 30 days.'}
-        </p>
-      )}
+      {emails.length === 0 && !error && <p className="admin-hint">{empty}</p>}
 
-      {view === 'review' ? (
-        emails.map((e) => (
-          <EmailCard
-            key={e.id}
-            email={e}
-            proposal={e.proposal}
-            customer={e.matched_customer_id ? customerById.get(e.matched_customer_id) ?? null : null}
-            orders={ordersFor(e.matched_customer_id)}
-          />
-        ))
-      ) : (
+      {emails.length > 0 && (
         <ul className="catering-inbox-list">
-          {emails.map((e) => (
-            <li key={e.id}>
-              <div>
-                <strong>{e.subject || '(no subject)'}</strong>
-                <span className="admin-hint">
-                  {' '}
-                  {e.from_name || e.from_email} · {formatDateTime(e.received_at)}
-                </span>
-                <p className="admin-hint">
-                  {view === 'problems'
-                    ? e.error ?? (e.attempts ? 'Still waiting to be read.' : 'Waiting to be read.')
-                    : view === 'done'
-                      ? e.status === 'applied'
-                        ? 'Applied.'
-                        : 'Dismissed.'
-                      : e.skip_reason}
-                  {e.proposal?.summary && view !== 'problems' ? ` ${e.proposal.summary}` : ''}
-                </p>
-                {e.status === 'applied' && e.applied_lead_id && (
-                  <Link href={`/admin/catering/${e.applied_lead_id}`} className="admin-hint">
-                    Open the order
-                  </Link>
+          {emails.map((e) => {
+            const customer = e.matched_customer_id ? customerById.get(e.matched_customer_id) : null;
+            const auto = describeAutoApplied(e.auto_applied);
+            const line =
+              view === 'problems'
+                ? e.error ?? (e.attempts ? 'Still waiting to be read.' : 'Waiting to be read.')
+                : view === 'skipped'
+                  ? e.skip_reason
+                  : e.proposal?.summary ?? e.snippet;
+            return (
+              <li key={e.id} className="catering-inbox-row">
+                <Link href={`/admin/catering/inbox/${e.id}`} className="catering-inbox-row-link">
+                  <span className="catering-inbox-row-top">
+                    {e.proposal && view !== 'skipped' && <span className="catering-inbox-kind">{labelOf(EMAIL_KINDS, e.proposal.kind)}</span>}
+                    {e.from_sweep && <span className="catering-inbox-kind is-old">Older email</span>}
+                    {view === 'done' && (
+                      <span className={`catering-inbox-kind ${e.status === 'applied' ? 'is-ok' : ''}`}>
+                        {e.status === 'dismissed' ? 'Dismissed' : e.auto_applied ? 'Filled in automatically' : 'Applied'}
+                      </span>
+                    )}
+                    <strong>{e.from_name || e.from_email || 'Unknown sender'}</strong>
+                    <span className="admin-hint">
+                      {customer ? `Customer on file${customer.company ? `, ${customer.company}` : ''}` : view === 'review' ? 'New customer' : ''}
+                    </span>
+                    <span className="catering-inbox-row-date">{formatDateTime(e.received_at)}</span>
+                  </span>
+                  <span className="catering-inbox-row-subject">{e.subject || '(no subject)'}</span>
+                  {line && <span className="catering-inbox-row-line">{line}</span>}
+                  {auto && <span className="catering-inbox-row-line">{auto}</span>}
+                </Link>
+                {(view === 'skipped' || view === 'problems' || (view === 'done' && e.status === 'dismissed')) && (
+                  <EmailRowActions id={e.id} view={view} />
                 )}
-              </div>
-              <EmailRowActions id={e.id} view={view} />
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>
+      )}
+      {(count ?? 0) > emails.length && (
+        <p className="admin-hint">
+          Showing {emails.length} of {count}. Work through these and the rest will show up here.
+        </p>
       )}
     </main>
   );

@@ -11,7 +11,7 @@ import { mailConfigured, sendMail } from '@/lib/mail';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { clearGoogleCache, getGoogleConnection, GOOGLE_CONNECTION_ID, revokeToken } from '@/lib/google';
 import { sweepCalendar } from '@/lib/catering-calendar-sync';
-import { runEmailIntake, startEmailIntake, stopEmailIntake } from '@/lib/catering-email-sync';
+import { runEmailIntake, startEmailIntake, startSweep, stopEmailIntake, stopSweep } from '@/lib/catering-email-sync';
 import type { ActionState } from '../actions';
 
 // Owner-only catering settings and closure dates. Writes go through the
@@ -229,6 +229,23 @@ export async function turnOffEmailIntake(): Promise<ActionState> {
   const ctx = await requireOwner();
   const r = await stopEmailIntake();
   await logCateringAudit(ctx.user, 'email_intake_off', 'catering_settings', GOOGLE_CONNECTION_ID);
+  refreshInbox();
+  return r;
+}
+
+/** Starts the one-off sweep of the last 6 months of catering@ mail. */
+export async function startEmailSweep(): Promise<ActionState> {
+  const ctx = await requireOwner();
+  const r = await startSweep();
+  if (r.ok) await logCateringAudit(ctx.user, 'email_sweep_start', 'catering_settings', GOOGLE_CONNECTION_ID);
+  refreshInbox();
+  return r;
+}
+
+export async function stopEmailSweep(): Promise<ActionState> {
+  const ctx = await requireOwner();
+  const r = await stopSweep();
+  await logCateringAudit(ctx.user, 'email_sweep_stop', 'catering_settings', GOOGLE_CONNECTION_ID);
   refreshInbox();
   return r;
 }

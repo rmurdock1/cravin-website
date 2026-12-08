@@ -1,6 +1,6 @@
 import { isYmd } from '@/lib/business-days';
 import { EVENT_TYPES, isEventType, locationSlug } from '@/lib/catering';
-import { normalizeEmail } from '@/lib/catering-customers';
+import { normalizeEmail, normalizePhone } from '@/lib/catering-customers';
 import { locations } from '@/lib/site-data';
 
 // What Claude suggests for one catering email, and the checks that turn its raw
@@ -159,4 +159,67 @@ export function changedFields(
   return CHANGE_FIELDS.map((f) => f.key).filter(
     (k) => changes[k] !== null && (!current || (current[k] ?? null) !== changes[k])
   );
+}
+
+// ---------- The sweep of older mail (lib/catering-email-autofill.ts) ----------
+
+export type OrderFillCurrent = Partial<Record<keyof OrderChanges, unknown>> & { stage?: string };
+
+export type OrderPlan =
+  | { action: 'fill'; fields: Partial<OrderChanges> }
+  | { action: 'create' }
+  | { action: 'review'; reason: string };
+
+/** What the sweep may do with an order. `current` is the order Claude picked
+ *  (null when it picked none); `sameDateOrder` is true when the customer already
+ *  has an order on the email's event date. */
+export function planOrderFill(
+  p: EmailProposal,
+  current: OrderFillCurrent | null,
+  opts: { today: string; customerKnown: boolean; sameDateOrder: boolean }
+): OrderPlan {
+  if (!p.about_catering) return { action: 'review', reason: 'Not about catering' };
+
+  if (current) {
+    if (p.match_confidence !== 'high') return { action: 'review', reason: 'Not sure which order' };
+    const fields: Partial<OrderChanges> = {};
+    for (const { key } of CHANGE_FIELDS) {
+      const v = p.changes[key];
+      if (v === null) continue;
+      const now = current[key] ?? null;
+      if (now === null) (fields as Record<string, unknown>)[key] = v;
+      else if (now !== v) return { action: 'review', reason: 'Would change details on file' };
+    }
+    if (p.stage && p.stage !== current.stage) return { action: 'review', reason: 'Would change the stage' };
+    return { action: 'fill', fields };
+  }
+
+  // No order picked: add it only when it is clearly a past, booked order.
+  const booked = p.kind === 'confirmation' || p.stage === 'confirmed';
+  const date = p.changes.event_date;
+  if (!booked || !date || date >= opts.today) return { action: 'review', reason: 'Not a past booked order' };
+  if (opts.sameDateOrder) return { action: 'review', reason: 'An order on that date is already on file' };
+  if (!opts.customerKnown && (!p.customer.full_name || (!normalizeEmail(p.customer.email) && !normalizePhone(p.customer.phone)))) {
+    return { action: 'review', reason: 'Not enough customer details' };
+  }
+  return { action: 'create' };
+}
+
+export interface AutoAppliedInfo {
+  customer?: string[];
+  order?: string[];
+  new_order?: boolean;
+  lead_id?: string;
+}
+
+/** One plain sentence for staff: what the sweep filled in on its own. */
+export function describeAutoApplied(a: AutoAppliedInfo | null | undefined): string | null {
+  if (!a) return null;
+  const label = (k: string) => CHANGE_FIELDS.find((f) => f.key === k)?.label.toLowerCase() ?? k;
+  const parts: string[] = [];
+  if (a.customer?.length) parts.push(`the customer's ${a.customer.join(' and ')}`);
+  if (a.new_order) parts.push('a past order');
+  else if (a.order?.length) parts.push(`the order's ${a.order.map(label).join(', ')}`);
+  else if (a.lead_id) parts.push('a note on the order');
+  return parts.length ? `Filled in automatically: ${parts.join('; ')}.` : null;
 }

@@ -6,6 +6,7 @@ import { aiConfigured, proposeForEmail, type CandidateOrder } from '@/lib/cateri
 import { addDays, nyParts } from '@/lib/business-days';
 import { labelOf, locationLabel, STAGES } from '@/lib/catering';
 import { signedToken } from '@/lib/cron-auth';
+import { autoFillFromSweep } from '@/lib/catering-email-autofill';
 import { brand } from '@/lib/site-data';
 
 // SERVER-ONLY. Email intake: reads new mail in the catering@ inbox and asks
@@ -98,11 +99,11 @@ async function renewWatchIfDue(db: SupabaseClient, conn: NonNullable<Awaited<Ret
 
 // ---------- Reading new mail ----------
 
-async function storeMessage(db: SupabaseClient, id: string): Promise<boolean> {
+async function storeMessage(db: SupabaseClient, id: string, sweep = false): Promise<boolean> {
   const res = await gmailRequest('GET', `/messages/${id}?format=full`);
   if (res.status === 404) return false; // deleted before we got to it
   if (res.status >= 300) throw new Error(gmailError(res, 'Could not read an email'));
-  const p = parseGmailMessage(res.body as unknown as GmailMessage);
+  const p = parseGmailMessage(res.body as unknown as GmailMessage, sweep);
   const { attachments, skip_reason, ...row } = p;
   const { error } = await db.from('catering_emails').upsert(
     {
@@ -111,6 +112,7 @@ async function storeMessage(db: SupabaseClient, id: string): Promise<boolean> {
       status: skip_reason ? 'ignored' : 'pending',
       skip_reason,
       processed_at: skip_reason ? new Date().toISOString() : null,
+      ...(sweep ? { from_sweep: true } : {}),
     },
     { onConflict: 'gmail_message_id', ignoreDuplicates: true }
   );
@@ -163,6 +165,114 @@ export async function fetchNewEmails(db: SupabaseClient): Promise<number> {
   return added;
 }
 
+// ---------- The sweep of older mail ----------
+// A one-off read of the last 6 months, started by an owner in Settings. It lists
+// matching mail a page at a time (the worker calls back until done), stores it
+// with from_sweep set, and Claude reads it after any new mail. What it finds
+// only fills gaps on its own (lib/catering-email-autofill.ts).
+
+export const SWEEP_QUERY = 'newer_than:180d -in:sent -in:drafts -in:chats -in:spam -in:trash -category:promotions -category:social';
+const SWEEP_PAGE = 40;
+
+export interface SweepState {
+  gmail_sweep_status: 'listing' | 'reading' | 'done' | 'stopped' | null;
+  gmail_sweep_query: string | null;
+  gmail_sweep_page_token: string | null;
+  gmail_sweep_listed: number;
+  gmail_sweep_started_at: string | null;
+}
+
+/** Null before migration 0016. */
+export async function sweepState(db: SupabaseClient): Promise<SweepState | null> {
+  const { data, error } = await db
+    .from('google_connections')
+    .select('gmail_sweep_status, gmail_sweep_query, gmail_sweep_page_token, gmail_sweep_listed, gmail_sweep_started_at')
+    .eq('id', GOOGLE_CONNECTION_ID)
+    .maybeSingle();
+  return error ? null : (data as SweepState | null);
+}
+
+export async function startSweep(): Promise<{ ok: boolean; message: string }> {
+  const db = createAdminClient();
+  const conn = await connection(db);
+  if (!conn?.gmail_enabled) return { ok: false, message: 'Turn on email intake first.' };
+  const state = await sweepState(db);
+  if (!state) return { ok: false, message: 'Apply migration 0016 first.' };
+  if (state.gmail_sweep_status === 'listing' || state.gmail_sweep_status === 'reading') {
+    return { ok: false, message: 'The sweep is already running.' };
+  }
+  const { error } = await saveConnection(db, {
+    gmail_sweep_status: 'listing',
+    gmail_sweep_query: SWEEP_QUERY,
+    gmail_sweep_page_token: null,
+    gmail_sweep_listed: 0,
+    gmail_sweep_started_at: new Date().toISOString(),
+  });
+  if (error) return { ok: false, message: error.message };
+  await kickEmailWorker();
+  return { ok: true, message: 'The sweep has started. It runs in the background; check back here for progress.' };
+}
+
+/** Stops listing and drops swept mail that has not been read yet. What was
+ *  already applied stays. */
+export async function stopSweep(): Promise<{ ok: boolean; message: string }> {
+  const db = createAdminClient();
+  await saveConnection(db, { gmail_sweep_status: 'stopped', gmail_sweep_page_token: null });
+  await db
+    .from('catering_emails')
+    .update({ status: 'ignored', skip_reason: 'Not read: the sweep was stopped', processed_at: new Date().toISOString() })
+    .eq('from_sweep', true)
+    .in('status', ['pending', 'error']);
+  return { ok: true, message: 'The sweep is stopped. What it already filled in stays.' };
+}
+
+async function listSweepPage(db: SupabaseClient, state: SweepState): Promise<number> {
+  const q = new URLSearchParams({ q: state.gmail_sweep_query || SWEEP_QUERY, maxResults: String(SWEEP_PAGE) });
+  if (state.gmail_sweep_page_token) q.set('pageToken', state.gmail_sweep_page_token);
+  const res = await gmailRequest('GET', `/messages?${q}`);
+  if (res.status >= 300) throw new Error(gmailError(res, 'Could not list older mail'));
+  const ids = ((res.body?.messages as { id: string }[] | undefined) ?? []).map((m) => m.id);
+  const { data: known } = ids.length
+    ? await db.from('catering_emails').select('gmail_message_id').in('gmail_message_id', ids)
+    : { data: [] };
+  const seen = new Set((known ?? []).map((r: { gmail_message_id: string }) => r.gmail_message_id));
+  const fresh = ids.filter((id) => !seen.has(id));
+  let added = 0;
+  for (let i = 0; i < fresh.length; i += 8) {
+    const got = await Promise.all(fresh.slice(i, i + 8).map((id) => storeMessage(db, id, true)));
+    added += got.filter(Boolean).length;
+  }
+  const next = (res.body?.nextPageToken as string | undefined) ?? null;
+  await saveConnection(db, {
+    gmail_sweep_page_token: next,
+    gmail_sweep_listed: state.gmail_sweep_listed + added,
+    ...(next ? {} : { gmail_sweep_status: 'reading' }),
+  });
+  return added;
+}
+
+async function finishSweepIfRead(db: SupabaseClient) {
+  const { count } = await db
+    .from('catering_emails')
+    .select('id', { count: 'exact', head: true })
+    .eq('from_sweep', true)
+    .eq('status', 'pending');
+  if (!count) await saveConnection(db, { gmail_sweep_status: 'done' });
+}
+
+/** Counts for Settings: how the sweep is going. */
+export async function sweepCounts(db: SupabaseClient) {
+  const statuses = ['pending', 'error', 'ignored', 'proposed', 'applied', 'dismissed'] as const;
+  const rows = await Promise.all(
+    statuses.map((s) =>
+      db.from('catering_emails').select('id', { count: 'exact', head: true }).eq('from_sweep', true).eq('status', s)
+    )
+  );
+  const out = Object.fromEntries(statuses.map((s, i) => [s, rows[i].count ?? 0])) as Record<(typeof statuses)[number], number>;
+  const { data: cost } = await db.from('ai_usage').select('cost_usd').eq('feature', 'catering_email_sweep');
+  return { ...out, cost: (cost ?? []).reduce((n: number, r: { cost_usd: number | null }) => n + Number(r.cost_usd ?? 0), 0) };
+}
+
 // ---------- Asking Claude ----------
 
 interface LeadRow {
@@ -194,7 +304,7 @@ function candidateLine(l: LeadRow) {
 }
 
 /** The customer the sender's email or phone points to, and the orders Claude may pick from. */
-async function findCandidates(db: SupabaseClient, fromEmail: string | null, body: string) {
+async function findCandidates(db: SupabaseClient, fromEmail: string | null, body: string, sweptOn: string | null = null) {
   const { emails, phones } = contactsIn(fromEmail, body);
   const [byEmail, byPhone] = await Promise.all([
     emails.length ? db.from('catering_customers').select('id, full_name, company').in('email', emails).limit(5) : { data: [] },
@@ -213,6 +323,18 @@ async function findCandidates(db: SupabaseClient, fromEmail: string | null, body
       .neq('stage', 'spam')
       .order('created_at', { ascending: false })
       .limit(12);
+    leads = (data as unknown as LeadRow[]) ?? [];
+  } else if (sweptOn) {
+    // An older email from the sweep: offer orders with an event near when it was sent.
+    const day = nyParts(new Date(sweptOn)).ymd;
+    const { data } = await db
+      .from('catering_leads')
+      .select(LEAD_SELECT)
+      .neq('stage', 'spam')
+      .gte('event_date', addDays(day, -14))
+      .lte('event_date', addDays(day, 180))
+      .order('event_date', { ascending: true })
+      .limit(60);
     leads = (data as unknown as LeadRow[]) ?? [];
   } else {
     // No contact on file: offer the open orders, newest first.
@@ -250,20 +372,29 @@ interface EmailRow {
   to_emails: string | null;
   subject: string | null;
   body_text: string | null;
+  from_sweep?: boolean;
 }
+
+const CLAIM_COLUMNS = 'id, attempts, received_at, from_email, from_name, forwarded_by, to_emails, subject, body_text';
 
 /** Takes the oldest waiting email so no other worker reads it at the same time. */
 async function claimNext(db: SupabaseClient): Promise<EmailRow | null> {
   const stale = new Date(Date.now() - CLAIM_STALE_MS).toISOString();
   for (let tries = 0; tries < 3; tries++) {
-    const { data } = await db
-      .from('catering_emails')
-      .select('id, attempts, received_at, from_email, from_name, forwarded_by, to_emails, subject, body_text')
-      .in('status', ['pending', 'error'])
-      .lt('attempts', MAX_ATTEMPTS)
-      .or(`claimed_at.is.null,claimed_at.lt.${stale}`)
+    const waiting = (columns: string) =>
+      db
+        .from('catering_emails')
+        .select(columns)
+        .in('status', ['pending', 'error'])
+        .lt('attempts', MAX_ATTEMPTS)
+        .or(`claimed_at.is.null,claimed_at.lt.${stale}`);
+    // New mail first, then the sweep's older mail, each oldest first.
+    const first = await waiting(`${CLAIM_COLUMNS}, from_sweep`)
+      .order('from_sweep', { ascending: true })
       .order('received_at', { ascending: true })
       .limit(1);
+    // Before migration 0016 there is no from_sweep column.
+    const { data } = first.error ? await waiting(CLAIM_COLUMNS).order('received_at', { ascending: true }).limit(1) : first;
     const row = (data as EmailRow[] | null)?.[0];
     if (!row) return null;
     const { data: got } = await db
@@ -286,7 +417,7 @@ export async function processNextEmail(db: SupabaseClient): Promise<ProcessOutco
   if (!row) return 'none';
   try {
     const body = row.body_text ?? '';
-    const found = await findCandidates(db, row.from_email, body);
+    const found = await findCandidates(db, row.from_email, body, row.from_sweep ? row.received_at : null);
     const proposal = await proposeForEmail(
       db,
       row.id,
@@ -301,24 +432,36 @@ export async function processNextEmail(db: SupabaseClient): Promise<ProcessOutco
         attachments: [],
       },
       found.candidates,
-      found.knownCustomer
+      found.knownCustomer,
+      row.from_sweep ? 'catering_email_sweep' : 'catering_email_intake'
     );
     const picked = found.candidates.find((c) => c.ref === proposal.lead_ref) ?? null;
+    let status: 'proposed' | 'ignored' | 'applied' = proposal.about_catering ? 'proposed' : 'ignored';
+    let customerId = picked?.customer_id ?? found.customer?.id ?? null;
+    let sweepFields = {};
+    if (row.from_sweep && proposal.about_catering) {
+      // Older mail: fill gaps automatically; anything else waits for staff.
+      const r = await autoFillFromSweep(db, row, proposal, { customerId, leadId: picked?.lead_id ?? null });
+      status = r.status;
+      customerId = r.customerId;
+      sweepFields = { auto_applied: r.auto, ...(r.status === 'applied' ? { applied_lead_id: r.leadId } : {}) };
+    }
     await db
       .from('catering_emails')
       .update({
-        status: proposal.about_catering ? 'proposed' : 'ignored',
+        status,
         skip_reason: proposal.about_catering ? null : 'Not about catering',
         proposal,
-        matched_customer_id: picked?.customer_id ?? found.customer?.id ?? null,
+        matched_customer_id: customerId,
         matched_lead_id: picked?.lead_id ?? null,
         match_method: found.method ?? (picked ? 'claude' : 'none'),
         error: null,
         claimed_at: null,
         processed_at: new Date().toISOString(),
+        ...sweepFields,
       })
       .eq('id', row.id);
-    return proposal.about_catering ? 'proposed' : 'ignored';
+    return status === 'ignored' ? 'ignored' : 'proposed';
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     console.error('email intake:', row.id, message);
@@ -350,6 +493,8 @@ export async function runEmailIntake(budgetMs: number, opts: { fetch?: boolean; 
     if (!conn?.gmail_enabled) return out;
     if (opts.renew) await renewWatchIfDue(db, conn);
     if (opts.fetch !== false) out.fetched = await fetchNewEmails(db);
+    const sweep = await sweepState(db);
+    if (sweep?.gmail_sweep_status === 'listing' && Date.now() < stopAt - 25_000) out.fetched += await listSweepPage(db, sweep);
     // One Claude call takes a few seconds; leave room so the last one can finish.
     while (Date.now() < stopAt - 15_000) {
       const r = await processNextEmail(db);
@@ -369,7 +514,9 @@ export async function runEmailIntake(budgetMs: number, opts: { fetch?: boolean; 
       .in('status', ['pending', 'error'])
       .lt('attempts', MAX_ATTEMPTS)
       .or(`claimed_at.is.null,claimed_at.lt.${new Date(Date.now() - CLAIM_STALE_MS).toISOString()}`);
-    out.remaining = aiConfigured() && (count ?? 0) > 0;
+    const after = await sweepState(db);
+    if (after?.gmail_sweep_status === 'reading' && !(count ?? 0)) await finishSweepIfRead(db);
+    out.remaining = (aiConfigured() && (count ?? 0) > 0) || after?.gmail_sweep_status === 'listing';
   } catch (e) {
     out.error = e instanceof Error ? e.message : String(e);
     console.error('email intake run:', out.error);

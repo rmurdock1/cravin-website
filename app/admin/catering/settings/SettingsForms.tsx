@@ -8,6 +8,8 @@ import type { ActionState } from '../actions';
 import {
   addClosure,
   checkInboxNow,
+  startEmailSweep,
+  stopEmailSweep,
   disconnectGoogle,
   removeClosure,
   saveSettings,
@@ -241,6 +243,42 @@ export function EmailIntakeButtons({ on, gmailAllowed }: { on: boolean; gmailAll
       ) : (
         <button type="button" className="btn btn-warm" disabled={pending} onClick={() => run(turnOnEmailIntake)}>
           {pending ? 'Turning on…' : 'Turn on email intake'}
+        </button>
+      )}
+      <Status state={state} />
+    </div>
+  );
+}
+
+export function SweepButtons({ running }: { running: boolean }) {
+  const [pending, startTransition] = useTransition();
+  const [state, setState] = useState<ActionState>(null);
+  const run = (fn: () => Promise<ActionState>) => startTransition(async () => setState(await fn()));
+  return (
+    <div className="catering-quick-row">
+      {running ? (
+        <button
+          type="button"
+          className="btn btn-outline"
+          disabled={pending}
+          onClick={() => {
+            if (!window.confirm('Stop the sweep? Emails it has not read yet are dropped. What it already filled in stays.')) return;
+            run(stopEmailSweep);
+          }}
+        >
+          Stop the sweep
+        </button>
+      ) : (
+        <button
+          type="button"
+          className="btn btn-warm"
+          disabled={pending}
+          onClick={() => {
+            if (!window.confirm('Read the last 6 months of catering@ mail? Each email costs about 1.6 cents to read.')) return;
+            run(startEmailSweep);
+          }}
+        >
+          {pending ? 'Starting…' : 'Read the last 6 months'}
         </button>
       )}
       <Status state={state} />
