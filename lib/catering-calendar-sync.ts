@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { calendarRequest, GoogleNotConnected } from '@/lib/google';
 import { addDays, nyParts } from '@/lib/business-days';
-import { belongsOnCalendar, buildCalendarEvent, calendarEventId, type CalendarLead } from '@/lib/catering-calendar';
+import { belongsOnCalendar, buildCalendarEvent, CALENDAR_STAGES, calendarEventId, type CalendarLead } from '@/lib/catering-calendar';
 import { brand } from '@/lib/site-data';
 
 // SERVER-ONLY. Keeps the catering@ Google Calendar in step with the orders.
@@ -14,7 +14,7 @@ import { brand } from '@/lib/site-data';
 // and shown there.
 
 const SELECT =
-  'id, stage, location, event_date, event_time, guest_count, event_type, utensils_needed, updated_at, calendar_event_id, calendar_synced_at, calendar_error, customer:catering_customers(full_name, email, phone, company)';
+  'id, stage, not_verified, location, event_date, event_time, guest_count, event_type, utensils_needed, updated_at, calendar_event_id, calendar_synced_at, calendar_error, customer:catering_customers(full_name, email, phone, company)';
 
 type Row = CalendarLead & {
   updated_at: string;
@@ -106,7 +106,7 @@ export async function syncCustomerToCalendar(customerId: string) {
       .from('catering_leads')
       .select('id')
       .eq('customer_id', customerId)
-      .or('stage.in.(confirmed,completed),calendar_event_id.not.is.null');
+      .or(`stage.in.(${CALENDAR_STAGES.join(',')}),calendar_event_id.not.is.null`);
     return syncLeadsToCalendar((data ?? []).map((l) => l.id as string));
   } catch (e) {
     console.error('calendar sync:', e);
@@ -135,7 +135,7 @@ export async function sweepCalendar(db: SupabaseClient = createAdminClient(), li
     .from('catering_leads')
     .select(SELECT)
     .gte('event_date', from)
-    .or('stage.in.(confirmed,completed),calendar_event_id.not.is.null')
+    .or(`stage.in.(${CALENDAR_STAGES.join(',')}),calendar_event_id.not.is.null`)
     .order('event_date')
     .limit(500);
   if (error) return { error: error.message };

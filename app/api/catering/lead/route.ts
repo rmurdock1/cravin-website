@@ -5,6 +5,7 @@ import { findOrCreateCustomer, normalizeEmail } from '@/lib/catering-customers';
 import { isEventType, locationSlug } from '@/lib/catering';
 import { isYmd } from '@/lib/business-days';
 import { notifyNewLead } from '@/lib/catering-notify';
+import { syncLeadsToCalendar } from '@/lib/catering-calendar-sync';
 
 // Receives catering requests from both /catering forms and saves them as leads
 // for the admin board. The form ALSO posts the same data to Netlify Forms (see
@@ -168,6 +169,8 @@ export async function POST(request: Request) {
   // Customer auto-reply and staff alert (Phase 2). Awaited so the function isn't
   // frozen mid-send; it never throws, and the half-hourly job retries failures.
   await notifyNewLead(admin, lead.id);
+  // Put the request on the catering calendar. Never throws; the cron retries a failure.
+  await syncLeadsToCalendar([lead.id], 4_000);
 
   return NextResponse.json({ ok: true });
 }
