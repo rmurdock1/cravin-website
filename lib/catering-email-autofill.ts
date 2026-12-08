@@ -40,16 +40,17 @@ export async function autoFillFromSweep(
   const auto: AutoApplied = {};
   let customerId = match.customerId;
 
-  // 1. Customer details that are missing on file.
+  // 1. Customer details that are missing on file. Only when the person Claude
+  // read about has the same email as the customer on file, so details from one
+  // person never land on another.
   if (customerId) {
     const { data: c } = await db.from('catering_customers').select('email, phone, company').eq('id', customerId).maybeSingle();
-    if (c) {
+    const mail = normalizeEmail(p.customer.email);
+    if (c && mail && normalizeEmail(c.email) === mail) {
       const fill: Record<string, string> = {};
       const phone = normalizePhone(p.customer.phone);
-      const mail = normalizeEmail(p.customer.email);
       if (!c.phone && phone) fill.phone = phone;
       if (!c.company && p.customer.company) fill.company = p.customer.company;
-      if (!c.email && mail) fill.email = mail;
       if (Object.keys(fill).length) {
         const { error } = await db.from('catering_customers').update(fill).eq('id', customerId);
         if (!error) auto.customer = Object.keys(fill);

@@ -94,9 +94,23 @@ const isOwn = (email: string | null) => Boolean(email && email.endsWith(`@${OWN_
 export function forwardedSender(body: string): { name: string | null; email: string | null } | null {
   const marker = body.search(/-{3,}\s*Forwarded message\s*-{3,}|Begin forwarded message:|-{3,}\s*Original Message\s*-{3,}/i);
   if (marker < 0) return null;
-  const after = body.slice(marker, marker + 2000);
-  const line = after.match(/^\s*\*?From:\*?\s*(.+)$/im);
-  return line ? parseAddress(line[1].trim()) : null;
+  // Apple Mail quotes the forwarded headers with "> ".
+  const after = body
+    .slice(marker, marker + 2000)
+    .split('\n')
+    .map((l) => l.replace(/^\s*(?:>\s?)+/, ''))
+    .join('\n');
+  // Only the header block of the forwarded email: up to the first blank line after From.
+  const fromAt = after.search(/^\s*\*?From:/im);
+  if (fromAt < 0) return null;
+  const end = after.indexOf('\n\n', fromAt);
+  const block = end < 0 ? after : after.slice(0, end);
+  const header = (name: string) => block.match(new RegExp(`^\\s*\\*?${name}:\\*?\\s*(.+)$`, 'im'))?.[1].trim() ?? null;
+  // A website form notification comes from the form service; the customer is its Reply-To.
+  const replyTo = header('Reply-To');
+  const from = header('From');
+  const pick = replyTo ?? from;
+  return pick ? parseAddress(pick) : null;
 }
 
 export interface ParsedEmail {
@@ -163,20 +177,70 @@ export function parseGmailMessage(m: GmailMessage, sweep = false): ParsedEmail {
   };
 }
 
-/** Email addresses and phone numbers in the sender and body that could identify
- *  the customer. Our own addresses and store numbers are left out. */
-export function contactsIn(fromEmail: string | null, body: string): { emails: string[]; phones: string[] } {
+/** The part of a reply the sender wrote, without the older messages quoted
+ *  under it. Signatures of whoever wrote earlier (often our own staff) live in
+ *  that quoted part, so contact details there do not identify the sender. */
+export function newText(body: string): string {
+  const cuts = [
+    /^On [^\n]{0,300}(?:\n[^\n]{0,300})?wrote:\s*$/m, // Gmail, Apple Mail
+    /^-{2,}\s*(?:Original Message|Forwarded message)/im,
+    /^\*?From:\*?[^\n]*\n\*?(?:Sent|Date):/m, // Outlook
+    /^>/m,
+  ]
+    .map((re) => body.search(re))
+    .filter((i) => i >= 0);
+  return cuts.length ? body.slice(0, Math.min(...cuts)) : body;
+}
+
+export interface TeamContacts {
+  emails: Set<string>;
+  phones: Set<string>;
+}
+
+const EMAIL_IN_TEXT = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+const PHONE_IN_TEXT = /(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b/g;
+
+/** Email addresses and phone numbers that could identify the customer, most
+ *  likely first.
+ *  - A customer who wrote in is matched by their own address, plus phone
+ *    numbers in what they wrote (not in the older messages quoted below it).
+ *  - Mail from us or from staff is matched by the customer quoted in a
+ *    forward. Only if there is none: the people it was sent to, then any other
+ *    address in it.
+ *  Our own addresses, store numbers and staff contacts are always left out. */
+export function contactsIn(
+  fromEmail: string | null,
+  body: string,
+  opts: { to?: string | null; forwarded?: boolean; team?: TeamContacts } = {}
+): { emails: string[]; phones: string[] } {
+  const team = opts.team ?? { emails: new Set<string>(), phones: new Set<string>() };
+  const ourPhones = new Set([...locations.map((l) => l.phone), ...team.phones]);
+  const usable = (e: string | null): e is string => Boolean(e && !isOwn(e) && !team.emails.has(e));
+  const sender = normalizeEmail(fromEmail);
+  const fromCustomer = usable(sender) && !opts.forwarded;
+
   const emails = new Set<string>();
-  if (fromEmail && !isOwn(fromEmail)) emails.add(fromEmail);
-  for (const m of body.matchAll(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g)) {
-    const e = normalizeEmail(m[0]);
-    if (e && !isOwn(e)) emails.add(e);
+  const add = (v: string | null | undefined) => {
+    const e = normalizeEmail(v);
+    if (usable(e)) emails.add(e);
+  };
+  let text = body;
+  if (fromCustomer) {
+    emails.add(sender);
+    text = newText(body);
+  } else {
+    if (opts.forwarded) add(sender); // already the quoted customer
+    add(forwardedSender(body)?.email);
+    // Only when the forward does not name the customer: the recipients, then the rest.
+    if (!emails.size) {
+      for (const m of (opts.to ?? '').matchAll(EMAIL_IN_TEXT)) add(m[0]);
+      for (const m of body.matchAll(EMAIL_IN_TEXT)) add(m[0]);
+    }
   }
-  const ours = new Set(locations.map((l) => l.phone));
   const phones = new Set<string>();
-  for (const m of body.matchAll(/(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b/g)) {
+  for (const m of text.matchAll(PHONE_IN_TEXT)) {
     const p = normalizePhone(m[0]);
-    if (p && !ours.has(p)) phones.add(p);
+    if (p && !ourPhones.has(p)) phones.add(p);
   }
   return { emails: [...emails].slice(0, 10), phones: [...phones].slice(0, 10) };
 }

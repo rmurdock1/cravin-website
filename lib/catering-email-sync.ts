@@ -1,7 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { GMAIL_SCOPE, GOOGLE_CONNECTION_ID, gmailRequest, type GoogleResult } from '@/lib/google';
-import { parseGmailMessage, contactsIn, type GmailMessage } from '@/lib/catering-email-parse';
+import { parseGmailMessage, contactsIn, type GmailMessage, type TeamContacts } from '@/lib/catering-email-parse';
+import { normalizeEmail, normalizePhone } from '@/lib/catering-customers';
 import { aiConfigured, proposeForEmail, type CandidateOrder } from '@/lib/catering-email-ai';
 import { addDays, nyParts } from '@/lib/business-days';
 import { labelOf, locationLabel, STAGES } from '@/lib/catering';
@@ -303,16 +304,53 @@ function candidateLine(l: LeadRow) {
   ].join(' | ');
 }
 
-/** The customer the sender's email or phone points to, and the orders Claude may pick from. */
-async function findCandidates(db: SupabaseClient, fromEmail: string | null, body: string, sweptOn: string | null = null) {
-  const { emails, phones } = contactsIn(fromEmail, body);
-  const [byEmail, byPhone] = await Promise.all([
-    emails.length ? db.from('catering_customers').select('id, full_name, company').in('email', emails).limit(5) : { data: [] },
-    phones.length ? db.from('catering_customers').select('id, full_name, company').in('phone', phones).limit(5) : { data: [] },
+/** Staff emails and phones, so a staff signature never matches a customer. */
+async function teamContacts(db: SupabaseClient): Promise<TeamContacts> {
+  const [staff, profiles] = await Promise.all([
+    db.from('staff').select('email, phone'),
+    db.from('profiles').select('email'),
   ]);
-  type Cust = { id: string; full_name: string; company: string | null };
-  const customer = ((byEmail.data as Cust[] | null)?.[0] ?? (byPhone.data as Cust[] | null)?.[0]) || null;
-  const method: 'email' | 'phone' | null = (byEmail.data as Cust[] | null)?.length ? 'email' : customer ? 'phone' : null;
+  const emails = new Set<string>();
+  const phones = new Set<string>();
+  for (const r of (staff.data ?? []) as { email: string | null; phone: string | null }[]) {
+    const e = normalizeEmail(r.email);
+    const p = normalizePhone(r.phone);
+    if (e) emails.add(e);
+    if (p) phones.add(p);
+  }
+  for (const r of (profiles.data ?? []) as { email: string | null }[]) {
+    const e = normalizeEmail(r.email);
+    if (e) emails.add(e);
+  }
+  return { emails, phones };
+}
+
+/** The customer the sender's email or phone points to, and the orders Claude may pick from. */
+async function findCandidates(
+  db: SupabaseClient,
+  row: { from_email: string | null; to_emails: string | null; forwarded_by: string | null },
+  body: string,
+  sweptOn: string | null = null
+) {
+  const { emails, phones } = contactsIn(row.from_email, body, {
+    to: row.to_emails,
+    forwarded: Boolean(row.forwarded_by),
+    team: await teamContacts(db),
+  });
+  const [byEmail, byPhone] = await Promise.all([
+    emails.length ? db.from('catering_customers').select('id, full_name, company, email, phone').in('email', emails).limit(10) : { data: [] },
+    phones.length ? db.from('catering_customers').select('id, full_name, company, email, phone').in('phone', phones).limit(10) : { data: [] },
+  ]);
+  type Cust = { id: string; full_name: string; company: string | null; email: string | null; phone: string | null };
+  // The most likely contact wins: contactsIn lists them in that order.
+  const firstOf = (rows: Cust[] | null, keys: string[], col: 'email' | 'phone') =>
+    keys.map((k) => rows?.find((c) => c[col] === k)).find(Boolean) ?? null;
+  const viaEmail = firstOf(byEmail.data as Cust[] | null, emails, 'email');
+  // As on the website forms: with an email in hand, a phone number only matches
+  // a customer who has no email of their own (an office line is often shared).
+  const phoneRows = ((byPhone.data as Cust[] | null) ?? []).filter((c) => !emails.length || !c.email);
+  const customer = viaEmail ?? firstOf(phoneRows, phones, 'phone');
+  const method: 'email' | 'phone' | null = viaEmail ? 'email' : customer ? 'phone' : null;
 
   let leads: LeadRow[];
   if (customer) {
@@ -417,7 +455,7 @@ export async function processNextEmail(db: SupabaseClient): Promise<ProcessOutco
   if (!row) return 'none';
   try {
     const body = row.body_text ?? '';
-    const found = await findCandidates(db, row.from_email, body, row.from_sweep ? row.received_at : null);
+    const found = await findCandidates(db, row, body, row.from_sweep ? row.received_at : null);
     const proposal = await proposeForEmail(
       db,
       row.id,

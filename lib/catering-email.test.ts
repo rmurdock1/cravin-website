@@ -81,6 +81,46 @@ test('contactsIn finds customer emails and phones but not ours', () => {
   assert.deepEqual(c.phones, ['+19145550142']);
 });
 
+test('contactsIn ignores the staff signature quoted under a customer reply', () => {
+  const body = [
+    'Thanks! My cell is 914-555-0199.',
+    '',
+    'On Mon, Aug 3, 2026 at 10:00 AM Golda Staff <golda.staff@gmail.com> wrote:',
+    '> Here is the menu.',
+    '> Golda Staff, Catering Director',
+    '> (914) 555-0100 (Cell)',
+    '> golda.staff@gmail.com',
+  ].join('\n');
+  const c = contactsIn('mary@acme.com', body);
+  assert.deepEqual(c.emails, ['mary@acme.com']);
+  assert.deepEqual(c.phones, ['+19145550199']);
+  // Unquoted Outlook style history is cut too.
+  const outlook = contactsIn('mary@acme.com', 'Yes please.\n\nFrom: Golda <golda.staff@gmail.com>\nSent: Monday\nCall (914) 555-0100');
+  assert.deepEqual(outlook.phones, []);
+});
+
+test('contactsIn matches mail we sent by its recipients and skips staff', () => {
+  const team = { emails: new Set(['golda.staff@gmail.com']), phones: new Set(['+19145550100']) };
+  const c = contactsIn('catering@cravinjc.com', 'Hi Mary,\nGolda\n(914) 555-0100\ngolda.staff@gmail.com', {
+    to: 'Mary <mary@acme.com>, catering@cravinjc.com',
+    team,
+  });
+  assert.deepEqual(c.emails, ['mary@acme.com']);
+  assert.deepEqual(c.phones, []);
+  // A staff member forwarding from a personal address: the quoted customer comes first.
+  const fwd = contactsIn('owner@home.com', 'FYI\n---------- Forwarded message ---------\nFrom: Kim <kim@hall.com>\nDate: Dec 1\n\nNeed food. Golda golda.staff@example.com', {
+    to: 'catering@cravinjc.com',
+    team: { emails: new Set(['owner@home.com']), phones: new Set() },
+  });
+  assert.deepEqual(fwd.emails, ['kim@hall.com']);
+  // A website form notification forwarded from Apple Mail: the customer is the Reply-To.
+  const form = contactsIn('owner@home.com', 'Best,\nR\n\nBegin forwarded message:\n\n> From: "www.cravinjc.com" <formresponses@netlify.com>\n> Date: Nov 30\n> To: <owner@home.com>\n> Subject: Cravin has a form entry!\n> Reply-To: <nia@cause.org>\n> \n> Full Name: Nia', {
+    to: 'golda.staff@example.com',
+    team: { emails: new Set(['owner@home.com']), phones: new Set() },
+  });
+  assert.deepEqual(form.emails, ['nia@cause.org']);
+});
+
 test('cleanProposal keeps valid fields and drops the rest', () => {
   const p = cleanProposal(
     {
