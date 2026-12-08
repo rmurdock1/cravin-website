@@ -99,7 +99,7 @@ export default async function InboxEmailPage({ params }: { params: Promise<{ id:
       />
       <CateringNav active="inbox" isOwner={profile.role === 'owner'} />
 
-      <nav className="catering-inbox-pager" aria-label="Emails to review">
+      <div className="catering-inbox-pager">
         <Link href="/admin/catering/inbox">← All emails</Link>
         {reviewing && at >= 0 && (
           <span className="admin-hint">
@@ -110,7 +110,7 @@ export default async function InboxEmailPage({ params }: { params: Promise<{ id:
           {prevId && <Link href={`/admin/catering/inbox/${prevId}`}>Previous</Link>}
           {reviewing && at >= 0 && ids[at + 1] && <Link href={`/admin/catering/inbox/${ids[at + 1]}`}>Next</Link>}
         </span>
-      </nav>
+      </div>
 
       <div className="catering-inbox-detail">
         <div>
