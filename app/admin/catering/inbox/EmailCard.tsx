@@ -93,11 +93,17 @@ export function EmailCard({
   proposal,
   customer,
   orders,
+  nextHref,
+  autoNote,
 }: {
   email: InboxEmail;
   proposal: EmailProposal | null;
   customer: { id: string; full_name: string; company: string | null } | null;
   orders: InboxOrder[];
+  /** The next email waiting for review, shown once this one is done. */
+  nextHref: string | null;
+  /** What the sweep of older mail already filled in on its own. */
+  autoNote: string | null;
 }) {
   const [state, onSubmit, pending] = useSubmit(applyEmail);
   const [dismissing, startDismiss] = useTransition();
@@ -112,8 +118,19 @@ export function EmailCard({
   if (done) {
     return (
       <section className="admin-applicant-block catering-inbox-card is-done">
-        <strong>{email.subject || '(no subject)'}</strong>
         <Status state={state ?? dismissState} />
+        <div className="catering-quick-row">
+          {nextHref ? (
+            <Link href={nextHref} className="btn btn-warm">
+              Next email
+            </Link>
+          ) : (
+            <span className="admin-hint">That was the last one to review.</span>
+          )}
+          <Link href="/admin/catering/inbox" className="btn btn-outline">
+            Back to the Inbox
+          </Link>
+        </div>
       </section>
     );
   }
@@ -121,19 +138,14 @@ export function EmailCard({
   return (
     <section className="admin-applicant-block catering-inbox-card">
       <header>
-        <h2>{email.subject || '(no subject)'}</h2>
+        {p && <span className="catering-inbox-kind">{labelOf(EMAIL_KINDS, p.kind)}</span>}
+        <h1 className="catering-inbox-headline">{p?.summary ?? email.subject ?? '(no subject)'}</h1>
         <p className="admin-hint">
-          From {email.from_name ? `${email.from_name} ` : ''}
-          {email.from_email ? `<${email.from_email}>` : ''} · {formatDateTime(email.received_at)}
+          {email.from_name || email.from_email} · {formatDateTime(email.received_at)}
           {email.forwarded_by ? ` · forwarded by ${email.forwarded_by}` : ''}
         </p>
+        {autoNote && <p className="admin-hint">{autoNote} The rest needs your review.</p>}
       </header>
-
-      {p && (
-        <p className="catering-inbox-summary">
-          <span className="catering-inbox-kind">{labelOf(EMAIL_KINDS, p.kind)}</span> {p.summary}
-        </p>
-      )}
 
       <form onSubmit={onSubmit} className="admin-form catering-form">
         <input type="hidden" name="id" value={email.id} />
@@ -197,39 +209,50 @@ export function EmailCard({
 
         {proposed.length > 0 ? (
           <fieldset className="catering-inbox-changes">
-            <legend>Details from the email</legend>
+            <legend>{target === 'new' ? 'Details for the new order' : 'Changes to the order'}</legend>
+            <p className="admin-hint">
+              Ticked details are saved {target === 'new' ? 'on the new order' : 'to the order'} when you click{' '}
+              {target === 'new' ? 'Add as new order' : 'Apply'}. Untick anything that is wrong, or fix the value first.
+            </p>
+            <div className={`catering-inbox-change is-head ${current ? 'has-now' : ''}`} aria-hidden="true">
+              <span>Save</span>
+              <span>Detail</span>
+              <span>From the email</span>
+              {current && <span>On the order now</span>}
+            </div>
             {proposed.map((f) => {
               const value = p!.changes[f.key];
               const same = current !== null && (current[f.key] ?? null) === value;
+              const cb = `use_${f.key}_${email.id}`;
               return (
-                <div key={`${target}-${f.key}`} className="catering-inbox-change">
-                  <label className="catering-inline-check">
-                    <input type="checkbox" name={`use_${f.key}`} defaultChecked={!same} />
-                    {f.label}
-                  </label>
+                <div key={`${target}-${f.key}`} className={`catering-inbox-change ${current ? 'has-now' : ''}`}>
+                  <input id={cb} type="checkbox" name={`use_${f.key}`} defaultChecked={!same} className="catering-inbox-tick" />
+                  <label htmlFor={cb}>{f.label}</label>
                   <FieldInput k={f.key} value={value} />
-                  {current && <span className="admin-hint">{same ? 'Already set' : `Now: ${show(f.key, current[f.key])}`}</span>}
+                  {current && <span className={same ? 'admin-hint' : 'catering-inbox-now'}>{same ? 'Same' : show(f.key, current[f.key])}</span>}
                 </div>
               );
             })}
           </fieldset>
         ) : (
-          <p className="admin-hint">No order details in this email.</p>
+          <p className="admin-hint">This email has no order details to copy.</p>
         )}
 
-        {p?.stage && (
-          <label className="catering-inline-check">
-            <input type="checkbox" name="use_stage" defaultChecked />
-            {p.stage === 'confirmed' ? 'Move the order to Confirmed' : 'Mark the order Lost (cancelled by email)'}
+        <fieldset className="catering-inbox-changes">
+          <legend>Also</legend>
+          {p?.stage && (
+            <label className="catering-inbox-option">
+              <input type="checkbox" name="use_stage" defaultChecked className="catering-inbox-tick" />
+              <span>{p.stage === 'confirmed' ? 'Move the order to Confirmed' : 'Mark the order Lost (cancelled by email)'}</span>
+            </label>
+          )}
+          <label className="catering-inbox-option">
+            <input type="checkbox" name="use_note" defaultChecked={Boolean(p?.note)} className="catering-inbox-tick" />
+            <span>Add this note to the order</span>
           </label>
-        )}
-
-        <label className="catering-inline-check">
-          <input type="checkbox" name="use_note" defaultChecked={Boolean(p?.note)} />
-          Add a note to the order
-        </label>
-        <textarea name="note" rows={2} defaultValue={p?.note ?? ''} maxLength={2000} aria-label="Note" />
-        <p className="admin-hint">The order timeline always records the email and its summary.</p>
+          <textarea name="note" rows={2} defaultValue={p?.note ?? ''} maxLength={2000} aria-label="Note" />
+          <p className="admin-hint">The order timeline always records the email and its summary, ticked or not.</p>
+        </fieldset>
 
         <div className="catering-quick-row">
           <button type="submit" className="btn btn-warm" disabled={pending || dismissing}>
@@ -246,11 +269,6 @@ export function EmailCard({
         </div>
         <Status state={state ?? dismissState} />
       </form>
-
-      <details className="catering-edit">
-        <summary>Show the email</summary>
-        <pre className="catering-inbox-body">{email.body_text || email.snippet || '(no text)'}</pre>
-      </details>
     </section>
   );
 }
@@ -266,6 +284,11 @@ export function EmailRowActions({ id, view }: { id: string; view: string }) {
       {view === 'skipped' && (
         <button type="button" className="btn btn-outline" disabled={pending} onClick={() => run('review')}>
           It is about catering
+        </button>
+      )}
+      {view === 'done' && (
+        <button type="button" className="btn btn-outline" disabled={pending} onClick={() => run('review')}>
+          Move back to review
         </button>
       )}
       {view === 'problems' && (

@@ -117,10 +117,12 @@ export interface ParsedEmail {
 
 /** Skips that need no AI: promotions, our own system emails, bounces and copies
  *  of website forms (those leads are already in the tool). */
-export function skipReason(m: GmailMessage, fromEmail: string | null, forwardedBy: string | null): string | null {
+export function skipReason(m: GmailMessage, fromEmail: string | null, forwardedBy: string | null, sweep = false): string | null {
   const labels = m.labelIds ?? [];
   const h = m.payload?.headers;
-  if (!labels.includes('INBOX')) return 'Not in the inbox';
+  // The sweep of older mail also reads archived mail; new mail must be in the inbox.
+  if (!sweep && !labels.includes('INBOX')) return 'Not in the inbox';
+  if (labels.includes('DRAFT')) return 'Draft';
   if (labels.includes('CATEGORY_PROMOTIONS') || labels.includes('CATEGORY_SOCIAL')) return 'Promotions or social';
   if (fromEmail === CATERING_MAILBOX && !forwardedBy) return 'Sent by the catering tool';
   if (fromEmail && /^(mailer-daemon|postmaster)@/.test(fromEmail)) return 'Bounce';
@@ -130,7 +132,8 @@ export function skipReason(m: GmailMessage, fromEmail: string | null, forwardedB
   return null;
 }
 
-export function parseGmailMessage(m: GmailMessage): ParsedEmail {
+/** `sweep`: the message comes from the sweep of older mail (archived mail counts). */
+export function parseGmailMessage(m: GmailMessage, sweep = false): ParsedEmail {
   const h = m.payload?.headers;
   const from = parseAddress(header(h, 'From'));
   const body = extractBody(m.payload);
@@ -156,7 +159,7 @@ export function parseGmailMessage(m: GmailMessage): ParsedEmail {
     body_text: body.slice(0, BODY_STORE_CHARS),
     forwarded_by: forwardedBy,
     attachments: attachmentNames(m.payload),
-    skip_reason: skipReason(m, from.email, forwardedBy),
+    skip_reason: skipReason(m, from.email, forwardedBy, sweep),
   };
 }
 

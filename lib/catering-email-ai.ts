@@ -90,7 +90,7 @@ function userMessage(email: EmailForAi, candidates: CandidateOrder[], knownCusto
     .join('\n');
 }
 
-async function logUsage(db: SupabaseClient, model: string, usage: Anthropic.Beta.BetaUsage, ref: string) {
+async function logUsage(db: SupabaseClient, model: string, usage: Anthropic.Beta.BetaUsage, ref: string, feature: string) {
   const [inP, outP, cacheP] = PRICES[model] ?? PRICES[INTAKE_MODEL];
   const input = usage.input_tokens ?? 0;
   const output = usage.output_tokens ?? 0;
@@ -98,7 +98,7 @@ async function logUsage(db: SupabaseClient, model: string, usage: Anthropic.Beta
   const cacheWrite = usage.cache_creation_input_tokens ?? 0;
   const cost = ((input + cacheWrite * 1.25) * inP + output * outP + cacheRead * cacheP) / 1_000_000;
   await db.from('ai_usage').insert({
-    feature: 'catering_email_intake',
+    feature,
     model,
     input_tokens: input + cacheWrite,
     output_tokens: output,
@@ -116,7 +116,9 @@ export async function proposeForEmail(
   emailId: string,
   email: EmailForAi,
   candidates: CandidateOrder[],
-  knownCustomer: string | null
+  knownCustomer: string | null,
+  /** ai_usage.feature: 'catering_email_sweep' for the sweep of older mail. */
+  feature = 'catering_email_intake'
 ): Promise<EmailProposal> {
   const client = new Anthropic({ apiKey: claudeKey('catering'), baseURL: CLAUDE_BASE_URL, timeout: 45_000, maxRetries: 1 });
   const response = await client.beta.messages.create({
@@ -128,7 +130,7 @@ export async function proposeForEmail(
     system: SYSTEM_PROMPT,
     messages: [{ role: 'user', content: userMessage(email, candidates, knownCustomer) }],
   });
-  await logUsage(db, response.model, response.usage, emailId);
+  await logUsage(db, response.model, response.usage, emailId, feature);
 
   if (response.stop_reason === 'refusal') throw new AiRefused('Claude declined to read this email.');
   if (response.stop_reason === 'max_tokens') throw new Error('Claude ran out of room before finishing.');

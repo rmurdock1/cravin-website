@@ -9,7 +9,7 @@ import {
   parseGmailMessage,
   type GmailMessage,
 } from './catering-email-parse';
-import { changedFields, cleanProposal } from './catering-email-proposal';
+import { changedFields, cleanProposal, describeAutoApplied, planOrderFill, type EmailProposal } from './catering-email-proposal';
 
 const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_');
 
@@ -115,4 +115,53 @@ test('changedFields lists only details that differ from the order', () => {
   const changes = { event_date: '2026-12-21', event_time: null, guest_count: 60, location: null, event_type: null, utensils_needed: false };
   assert.deepEqual(changedFields(changes, { event_date: '2026-12-21', guest_count: 40, utensils_needed: null }), ['guest_count', 'utensils_needed']);
   assert.deepEqual(changedFields(changes, null), ['event_date', 'guest_count', 'utensils_needed']);
+});
+
+const proposal = (over: Partial<Omit<EmailProposal, 'changes'>> & { changes?: Partial<EmailProposal['changes']> } = {}): EmailProposal => ({
+  about_catering: true,
+  kind: 'confirmation',
+  summary: 'Maria books lunch for 40.',
+  customer: { full_name: 'Maria Lopez', email: 'maria@acme.com', phone: null, company: null },
+  lead_ref: null,
+  match_confidence: null,
+  match_reason: null,
+  stage: null,
+  note: null,
+  ...over,
+  changes: { event_date: null, event_time: null, guest_count: null, location: null, event_type: null, utensils_needed: null, ...over.changes },
+});
+const opts = { today: '2026-12-07', customerKnown: true, sameDateOrder: false };
+
+test('the sweep fills blank order details but leaves conflicts for review', () => {
+  const p = proposal({ match_confidence: 'high', changes: { guest_count: 40, event_time: '12:30 PM' } });
+  assert.deepEqual(planOrderFill(p, { guest_count: null, event_time: null, stage: 'confirmed' }, opts), {
+    action: 'fill',
+    fields: { event_time: '12:30 PM', guest_count: 40 },
+  });
+  // Same value on file is fine; a different one is not.
+  assert.equal(planOrderFill(p, { guest_count: 40, event_time: null }, opts).action, 'fill');
+  assert.equal(planOrderFill(p, { guest_count: 30, event_time: null }, opts).action, 'review');
+  // Unsure which order, or a stage change: review.
+  assert.equal(planOrderFill({ ...p, match_confidence: 'medium' }, { guest_count: null }, opts).action, 'review');
+  assert.equal(planOrderFill({ ...p, stage: 'lost' }, { guest_count: null, stage: 'confirmed' }, opts).action, 'review');
+});
+
+test('the sweep adds only past booked orders that are not on file', () => {
+  const past = proposal({ changes: { event_date: '2026-10-02', guest_count: 40 } });
+  assert.equal(planOrderFill(past, null, opts).action, 'create');
+  assert.equal(planOrderFill({ ...past, kind: 'new_request' }, null, opts).action, 'review'); // asked, never booked
+  assert.equal(planOrderFill(proposal({ changes: { event_date: '2026-12-20' } }), null, opts).action, 'review'); // still ahead
+  assert.equal(planOrderFill(past, null, { ...opts, sameDateOrder: true }).action, 'review');
+  const noContact = { ...past, customer: { full_name: 'Maria', email: null, phone: null, company: null } };
+  assert.equal(planOrderFill(noContact, null, { ...opts, customerKnown: false }).action, 'review');
+  assert.equal(planOrderFill(noContact, null, opts).action, 'create');
+});
+
+test('describeAutoApplied says what was filled in', () => {
+  assert.equal(describeAutoApplied(null), null);
+  assert.equal(
+    describeAutoApplied({ customer: ['phone', 'company'], order: ['guest_count', 'event_time'], lead_id: 'x' }),
+    "Filled in automatically: the customer's phone and company; the order's guests, time."
+  );
+  assert.equal(describeAutoApplied({ new_order: true, lead_id: 'x' }), 'Filled in automatically: a past order.');
 });

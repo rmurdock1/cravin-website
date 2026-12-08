@@ -6,13 +6,15 @@ import { upcomingHolidays } from '@/lib/holidays';
 import { mailConfigured } from '@/lib/mail';
 import { CateringNav } from '../CateringNav';
 import { CATERING_GOOGLE_ACCOUNT, GMAIL_SCOPE, getGoogleConnection, googleConfigured } from '@/lib/google';
-import { GMAIL_TOPIC, gmailPushUrl } from '@/lib/catering-email-sync';
+import { GMAIL_TOPIC, gmailPushUrl, sweepCounts, sweepState } from '@/lib/catering-email-sync';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { aiConfigured } from '@/lib/catering-email-ai';
 import { formatDateTime } from '@/lib/catering';
 import {
   AddClosureForm,
   AddSuggestionButton,
   EmailIntakeButtons,
+  SweepButtons,
   GoogleButtons,
   RemoveClosureButton,
   SampleEmailButton,
@@ -51,6 +53,10 @@ export default async function CateringSettingsPage({ searchParams }: { searchPar
     supabase.from('business_closures').select('id, location, date, reason').gte('date', today).order('date'),
   ]);
   const settings = parseSettings(rows);
+  const admin = createAdminClient();
+  const sweep = google?.gmail_enabled ? await sweepState(admin) : null;
+  const swept = sweep?.gmail_sweep_status ? await sweepCounts(admin) : null;
+  const sweepRunning = sweep?.gmail_sweep_status === 'listing' || sweep?.gmail_sweep_status === 'reading';
   const migrated = (rows ?? []).some((r) => r.key === 'emails_enabled');
   const mailReady = mailConfigured();
   const closures = (closureRows ?? []) as ClosureRow[];
@@ -122,6 +128,32 @@ export default async function CateringSettingsPage({ searchParams }: { searchPar
           )}
           {!aiConfigured() && <p className="admin-error">ANTHROPIC_API_KEY_CATERING is not set in Netlify, so emails are saved but not read yet.</p>}
           <EmailIntakeButtons on={google.gmail_enabled} gmailAllowed={google.scopes.includes(GMAIL_SCOPE)} />
+          {sweep && (
+            <div className="catering-sweep">
+              <h3 className="catering-subhead">Older mail</h3>
+              <p className="admin-hint">
+                Reads the last 6 months of {CATERING_GOOGLE_ACCOUNT}, archived mail included, after any new mail. Where an email only adds
+                what is missing (a phone number or company, a blank order detail, a past booked order that is not on file), it is filled
+                in on its own and listed under Inbox &gt; Done. Anything that would change details already on file goes to Inbox &gt; To
+                review.
+              </p>
+              {swept && (
+                <p className={`catering-status ${sweepRunning ? 'on' : 'off'}`}>
+                  {sweep.gmail_sweep_status === 'listing'
+                    ? `Collecting emails: ${sweep.gmail_sweep_listed} so far.`
+                    : sweep.gmail_sweep_status === 'reading'
+                      ? `Reading: ${swept.pending + swept.error} of ${sweep.gmail_sweep_listed} left.`
+                      : sweep.gmail_sweep_status === 'stopped'
+                        ? 'The sweep was stopped.'
+                        : 'The sweep is done.'}{' '}
+                  {swept.applied} filled in, {swept.proposed} to review, {swept.ignored} not about catering
+                  {swept.dismissed ? `, ${swept.dismissed} dismissed` : ''}. Cost so far ${swept.cost.toFixed(2)}.
+                  {sweep.gmail_sweep_started_at && ` Started ${formatDateTime(sweep.gmail_sweep_started_at)}.`}
+                </p>
+              )}
+              <SweepButtons running={sweepRunning} />
+            </div>
+          )}
           <details className="catering-edit">
             <summary>Instant updates (Google Pub/Sub) setup details</summary>
             <p className="admin-hint">
