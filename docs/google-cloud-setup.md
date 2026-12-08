@@ -1,6 +1,6 @@
 # Google Cloud setup for the catering calendar
 
-This guide sets up the Google side of the catering calendar sync. When it is done, an Admin can connect the catering@cravinjc.com account from **Catering > Settings** on the website, and confirmed orders go on the catering@ Google Calendar.
+This guide sets up the Google side of the catering calendar sync. When it is done, an Admin can connect the catering@cravinjc.com account from **Catering > Settings** on the website, and catering orders go on the catering@ Google Calendar, coloured by stage.
 
 The same Google project will be used later for email intake (reading the catering@ inbox). This guide only asks for calendar access. Gmail access is added later.
 
@@ -73,7 +73,7 @@ Reply in the Claude Code session with "Google Cloud setup done". Do not paste th
 1. Apply migration `supabase/migrations/0014_google_calendar.sql` in the Supabase SQL editor.
 2. On the website, go to **Admin > Catering > Settings > Google Calendar** and click **Connect the catering Google account**.
 3. Sign in as **catering@cravinjc.com** (not your own account) and click **Allow**.
-4. Back on Settings, click **Sync calendar now**. Every confirmed order from yesterday on is added to the catering@ calendar.
+4. Back on Settings, click **Sync calendar now**. Every order from yesterday on (except Lost and Spam) is added to the catering@ calendar.
 5. To let a store see the calendar: in Google Calendar, signed in as catering@, open the calendar's **Settings and sharing > Share with specific people**, add the store's account and choose **See all event details**. Do not make the calendar public; events include customer phone numbers.
 
 ## If something goes wrong

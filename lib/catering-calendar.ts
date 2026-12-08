@@ -1,12 +1,25 @@
-import { EVENT_TYPES, labelOf, locationLabel, NO_LOCATION_LABEL, type Stage } from '@/lib/catering';
+import { EVENT_TYPES, labelOf, locationLabel, NO_LOCATION_LABEL, STAGES, type Stage } from '@/lib/catering';
 
 // What a catering order looks like on the catering@ Google Calendar. Pure
 // functions only, so they can be tested; the Google calls are in
 // lib/catering-calendar-sync.ts.
 
 export const CALENDAR_TZ = 'America/New_York';
-/** Orders in these stages belong on the calendar; any other stage removes the event. */
-export const CALENDAR_STAGES: Stage[] = ['confirmed', 'completed'];
+/** Orders in these stages belong on the calendar; Lost or Spam removes the event. */
+export const CALENDAR_STAGES: Stage[] = ['new', 'contacted', 'quoted', 'confirmed', 'completed'];
+
+/** Google Calendar colours by stage, so the stores can tell a request from a
+ *  booked order at a glance. Ids are Google's fixed event colours. */
+export const STAGE_COLORS: Record<string, { id: string; name: string }> = {
+  new: { id: '6', name: 'Tangerine (orange)' },
+  contacted: { id: '5', name: 'Banana (yellow)' },
+  quoted: { id: '9', name: 'Blueberry (blue)' },
+  confirmed: { id: '10', name: 'Basil (green)' },
+  completed: { id: '8', name: 'Graphite (grey)' },
+};
+
+/** Stages where the order is not booked yet: the title says so. */
+const NOT_BOOKED: Stage[] = ['new', 'contacted', 'quoted'];
 /** How long an event lasts when the order gives only a start time. */
 const DEFAULT_MINUTES = 60;
 
@@ -19,11 +32,13 @@ export interface CalendarLead {
   guest_count: number | null;
   event_type: string | null;
   utensils_needed: boolean | null;
+  not_verified?: boolean | null;
   customer: { full_name: string; email: string | null; phone: string | null; company: string | null } | null;
 }
 
-export const belongsOnCalendar = (l: Pick<CalendarLead, 'stage' | 'event_date'>) =>
-  CALENDAR_STAGES.includes(l.stage) && Boolean(l.event_date);
+/** Old imported orders nobody has checked yet stay off until they are verified. */
+export const belongsOnCalendar = (l: Pick<CalendarLead, 'stage' | 'event_date' | 'not_verified'>) =>
+  CALENDAR_STAGES.includes(l.stage) && Boolean(l.event_date) && !l.not_verified;
 
 /** Google accepts our own event ids if they use the letters a to v and digits, 5 to 1024 long.
  *  An order id with its dashes removed fits, so each order always maps to the same event. */
@@ -87,7 +102,7 @@ function phoneLabel(p: string | null) {
 
 const nextDay = (ymd: string) => new Date(Date.parse(`${ymd}T12:00:00Z`) + 86400_000).toISOString().slice(0, 10);
 
-/** The Google Calendar event body for a confirmed or completed order. No prices:
+/** The Google Calendar event body for an order. No prices:
  *  the calendar is shared with the stores. */
 export function buildCalendarEvent(lead: CalendarLead, orderUrl: string) {
   if (!lead.event_date) throw new Error('An order needs an event date to go on the calendar.');
@@ -96,7 +111,8 @@ export function buildCalendarEvent(lead: CalendarLead, orderUrl: string) {
   const store = lead.location ? locationLabel(lead.location) : null;
   const time = parseEventTime(lead.event_time);
 
-  const summary = [`Catering: ${who}`, lead.guest_count ? `${lead.guest_count} guests` : null].filter(Boolean).join(', ') +
+  const prefix = NOT_BOOKED.includes(lead.stage) ? `${labelOf(STAGES, lead.stage)} request` : 'Catering';
+  const summary = [`${prefix}: ${who}`, lead.guest_count ? `${lead.guest_count} guests` : null].filter(Boolean).join(', ') +
     (store ? ` (${store})` : '');
 
   const lines = [
@@ -108,7 +124,7 @@ export function buildCalendarEvent(lead: CalendarLead, orderUrl: string) {
     lead.event_type ? `Event: ${labelOf(EVENT_TYPES, lead.event_type)}` : null,
     lead.utensils_needed === true ? 'Utensils: yes' : lead.utensils_needed === false ? 'Utensils: no' : null,
     lead.event_time && !time ? `Time: ${lead.event_time}` : null,
-    lead.stage === 'completed' ? 'Status: Completed' : 'Status: Confirmed',
+    `Status: ${labelOf(STAGES, lead.stage)}${NOT_BOOKED.includes(lead.stage) ? ' (not booked yet)' : ''}`,
     '',
     `Order: ${orderUrl}`,
     'Kept up to date by the Cravin catering tool. Edits made here are replaced on the next change to the order.',
@@ -119,8 +135,7 @@ export function buildCalendarEvent(lead: CalendarLead, orderUrl: string) {
     description: lines.join('\n'),
     start: time ? { dateTime: clock(lead.event_date, time.start), timeZone: CALENDAR_TZ } : { date: lead.event_date },
     end: time ? { dateTime: clock(lead.event_date, time.end), timeZone: CALENDAR_TZ } : { date: nextDay(lead.event_date) },
-    // Completed orders turn grey (Graphite) so upcoming ones stand out.
-    colorId: lead.stage === 'completed' ? '8' : undefined,
+    colorId: STAGE_COLORS[lead.stage]?.id,
     status: 'confirmed',
     transparency: 'transparent', // doesn't mark catering@ as busy
     extendedProperties: { private: { cravinLeadId: lead.id } },

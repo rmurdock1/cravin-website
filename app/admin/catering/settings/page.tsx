@@ -31,7 +31,7 @@ interface ClosureRow {
 }
 
 const GOOGLE_RESULTS: Record<string, { ok: boolean; text: string }> = {
-  connected: { ok: true, text: 'Google account connected. Use Sync calendar now to add the upcoming confirmed orders.' },
+  connected: { ok: true, text: 'Google account connected. Use Sync calendar now to add the upcoming orders.' },
   denied: { ok: false, text: 'Google access was not allowed, so nothing changed.' },
   expired: { ok: false, text: 'That sign-in took too long or was opened in another browser. Try again.' },
   wrong_domain: { ok: false, text: 'Use a cravinjc.com Google account (catering@cravinjc.com).' },
@@ -91,8 +91,10 @@ export default async function CateringSettingsPage({ searchParams }: { searchPar
       <section className="admin-applicant-block" id="google">
         <h2>Google Calendar</h2>
         <p className="admin-hint">
-          Confirmed orders go on the {CATERING_GOOGLE_ACCOUNT} calendar with the customer, guests, store and a link to the order. They
-          update when the order changes, turn grey when it is completed, and come off if it is lost. Prices are left off.
+          Every order with an event date goes on the {CATERING_GOOGLE_ACCOUNT} calendar as soon as it is added, with the customer,
+          guests, store and a link to the order. Colours show the stage: orange New, yellow Contacted, blue Quoted, green
+          Confirmed, grey Completed. Requests not booked yet say so in the title. Events update when the order changes and come
+          off if it is lost or spam. Prices are left off.
         </p>
         {googleResult && <p className={googleResult.ok ? 'admin-template-msg' : 'admin-error'}>{googleResult.text}</p>}
         <p className={`catering-status ${google ? 'on' : 'off'}`}>

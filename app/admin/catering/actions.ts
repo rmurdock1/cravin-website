@@ -290,7 +290,7 @@ export async function createManualLead(_prev: ActionState, fd: FormData): Promis
     body: `Added by hand (${labelOf(SOURCES, source)})`,
   });
   await logCateringAudit(ctx.user, 'catering_lead_create', 'catering_lead', lead.id, { source, stage });
-  if (stage === 'confirmed' || stage === 'completed') await syncLeadsToCalendar([lead.id]);
+  await syncLeadsToCalendar([lead.id]);
   refresh();
   redirect(`/admin/catering/${lead.id}`);
 }

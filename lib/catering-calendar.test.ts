@@ -44,11 +44,12 @@ test('event ids use only the characters Google allows', () => {
   assert.equal(id, calendarEventId(lead.id.toUpperCase()));
 });
 
-test('only confirmed and completed orders with a date go on the calendar', () => {
+test('every active order with a date goes on the calendar; lost, spam and unchecked imports do not', () => {
   assert.equal(belongsOnCalendar(lead), true);
-  assert.equal(belongsOnCalendar({ ...lead, stage: 'completed' }), true);
-  assert.equal(belongsOnCalendar({ ...lead, stage: 'quoted' }), false);
+  for (const stage of ['new', 'contacted', 'quoted', 'completed'] as const) assert.equal(belongsOnCalendar({ ...lead, stage }), true);
   assert.equal(belongsOnCalendar({ ...lead, stage: 'lost' }), false);
+  assert.equal(belongsOnCalendar({ ...lead, stage: 'spam' }), false);
+  assert.equal(belongsOnCalendar({ ...lead, not_verified: true }), false);
   assert.equal(belongsOnCalendar({ ...lead, event_date: null }), false);
 });
 
@@ -60,7 +61,17 @@ test('buildCalendarEvent: timed event with customer details and no prices', () =
   assert.match(e.description, /Phone: \(914\) 555-0100/);
   assert.match(e.description, /Order: https:\/\/www\.cravinjc\.com\/admin\/catering\/x/);
   assert.doesNotMatch(e.description, /\$/);
-  assert.equal(e.colorId, undefined);
+  assert.equal(e.colorId, '10'); // green: booked
+  assert.match(e.description, /Status: Confirmed\n/);
+});
+
+test('buildCalendarEvent: requests not booked yet say so and get their own colour', () => {
+  const n = buildCalendarEvent({ ...lead, stage: 'new' }, 'u');
+  assert.equal(n.summary, 'New request: Tarrytown Rehab, 55 guests (Ossining)');
+  assert.equal(n.colorId, '6');
+  assert.match(n.description, /Status: New \(not booked yet\)/);
+  assert.equal(buildCalendarEvent({ ...lead, stage: 'contacted' }, 'u').colorId, '5');
+  assert.equal(buildCalendarEvent({ ...lead, stage: 'quoted' }, 'u').summary.startsWith('Quoted request: '), true);
 });
 
 test('buildCalendarEvent: all-day when the time cannot be read, grey when completed', () => {
