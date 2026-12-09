@@ -87,7 +87,7 @@ Reply in the Claude Code session with "Google Cloud setup done". Do not paste th
 
 # Part 2: Email intake (instant updates from the catering@ inbox)
 
-Email intake reads new mail in catering@cravinjc.com, including emails staff forward to it, and suggests what each one means for the catering tool in **Catering > Inbox**. Nothing changes until a staff member clicks Apply.
+Email intake reads new mail in catering@cravinjc.com, including emails staff forward to it and replies staff send from it, and suggests what each one means for the catering tool in **Catering > Inbox**. Clear forward stage moves (Contacted, Quoted, Confirmed, Completed) happen on their own; other changes wait until a staff member clicks Apply.
 
 It works without this part, checking the inbox every 30 minutes. This part makes new mail show up within about a minute: Gmail tells Google Pub/Sub when mail arrives, and Pub/Sub tells the website.
 

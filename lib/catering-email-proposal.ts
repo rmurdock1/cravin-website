@@ -1,5 +1,5 @@
 import { isYmd } from '@/lib/business-days';
-import { EVENT_TYPES, isEventType, locationSlug } from '@/lib/catering';
+import { EVENT_TYPES, isEventType, locationSlug, STAGES } from '@/lib/catering';
 import { normalizeEmail, normalizePhone } from '@/lib/catering-customers';
 import { locations } from '@/lib/site-data';
 
@@ -18,9 +18,12 @@ export const EMAIL_KINDS = [
 ] as const;
 export type EmailKind = (typeof EMAIL_KINDS)[number]['value'];
 
-/** Stage changes an email may suggest. Anything else is staff's call on the order page. */
-export const SUGGESTED_STAGES = ['confirmed', 'lost'] as const;
+/** Stage changes an email may suggest. New and Spam are staff's call on the order page. */
+export const SUGGESTED_STAGES = ['contacted', 'quoted', 'confirmed', 'completed', 'lost'] as const;
 export type SuggestedStage = (typeof SUGGESTED_STAGES)[number];
+
+/** The usual path of an order. An email only ever moves an order forward along it. */
+export const STAGE_PATH = ['new', 'contacted', 'quoted', 'confirmed', 'completed'] as const;
 
 export interface OrderChanges {
   event_date: string | null;
@@ -50,6 +53,10 @@ export interface EmailProposal {
   match_reason: string | null;
   changes: OrderChanges;
   stage: SuggestedStage | null;
+  /** Why the stage should change, in a few words, for the order timeline. */
+  stage_reason: string | null;
+  /** The total Cravin quoted in this email, in dollars, when it states one. */
+  quote_amount: number | null;
   note: string | null;
 }
 
@@ -99,11 +106,17 @@ export const PROPOSAL_SCHEMA = {
     },
     stage: {
       anyOf: [{ type: 'string', enum: [...SUGGESTED_STAGES] }, { type: 'null' }],
-      description: '"confirmed" only if the customer clearly books; "lost" only if they clearly cancel. Otherwise null.',
+      description:
+        'Where this email puts the order. "contacted": Cravin staff wrote to the customer about it (an email sent by Cravin, or a customer reply quoting one). "quoted": Cravin sent a price, quote or invoice for it. "confirmed": the customer clearly books, approves the quote or invoice, or pays. "completed": the event has happened (for example a thank-you after it). "lost": the customer clearly cancels. Otherwise null.',
+    },
+    stage_reason: nullableString('If stage is set: what in the email shows it, a few plain words, for example "Golda sent the menu and price list"'),
+    quote_amount: {
+      type: ['number', 'null'],
+      description: 'If Cravin states a total price for the order in this email, that total in US dollars (with tax if stated). Otherwise null.',
     },
     note: nullableString('Anything else staff should know for the order (menu choices, dietary needs, delivery address, payment), short'),
   },
-  required: ['about_catering', 'kind', 'summary', 'customer', 'lead_ref', 'match_confidence', 'match_reason', 'changes', 'stage', 'note'],
+  required: ['about_catering', 'kind', 'summary', 'customer', 'lead_ref', 'match_confidence', 'match_reason', 'changes', 'stage', 'stage_reason', 'quote_amount', 'note'],
 };
 
 const text = (v: unknown, max: number) => {
@@ -125,6 +138,13 @@ export function cleanProposal(raw: Record<string, unknown>, offeredRefs: Set<str
     : null;
   const type = text(ch.event_type, 40);
   const conf = raw.match_confidence;
+  const quote =
+    typeof raw.quote_amount === 'number' && Number.isFinite(raw.quote_amount) && raw.quote_amount > 0 && raw.quote_amount < 1_000_000
+      ? Math.round(raw.quote_amount * 100) / 100
+      : null;
+  let stage = SUGGESTED_STAGES.includes(raw.stage as SuggestedStage) ? (raw.stage as SuggestedStage) : null;
+  // Quoted needs an amount; without one the most an email shows is that staff were in touch.
+  if (stage === 'quoted' && quote === null) stage = 'contacted';
   return {
     about_catering: raw.about_catering === true,
     kind,
@@ -146,7 +166,9 @@ export function cleanProposal(raw: Record<string, unknown>, offeredRefs: Set<str
       event_type: type && isEventType(type) ? type : null,
       utensils_needed: typeof ch.utensils_needed === 'boolean' ? ch.utensils_needed : null,
     },
-    stage: SUGGESTED_STAGES.includes(raw.stage as SuggestedStage) ? (raw.stage as SuggestedStage) : null,
+    stage,
+    stage_reason: stage ? text(raw.stage_reason, 200) : null,
+    quote_amount: quote,
     note: text(raw.note, 1000),
   };
 }
@@ -210,6 +232,8 @@ export interface AutoAppliedInfo {
   order?: string[];
   new_order?: boolean;
   lead_id?: string;
+  /** The stage the order was moved to automatically, and from. */
+  stage?: { from: string; to: string };
 }
 
 /** One plain sentence for staff: what the sweep filled in on its own. */
@@ -221,5 +245,36 @@ export function describeAutoApplied(a: AutoAppliedInfo | null | undefined): stri
   if (a.new_order) parts.push('a past order');
   else if (a.order?.length) parts.push(`the order's ${a.order.map(label).join(', ')}`);
   else if (a.lead_id) parts.push('a note on the order');
-  return parts.length ? `Filled in automatically: ${parts.join('; ')}.` : null;
+  const filled = parts.length ? `Filled in automatically: ${parts.join('; ')}.` : null;
+  const moved = a.stage ? `Moved the order from ${stageLabel(a.stage.from)} to ${stageLabel(a.stage.to)} automatically.` : null;
+  return [moved, filled].filter(Boolean).join(' ') || null;
+}
+
+const stageLabel = (v: string) => STAGES.find((s) => s.value === v)?.label ?? v;
+
+export type StagePlan =
+  | { action: 'move'; to: SuggestedStage; quoted_cents: number | null }
+  | { action: 'review'; reason: string }
+  | { action: 'none' };
+
+/** Whether an email may move its order's stage without staff. Only forward
+ *  along New, Contacted, Quoted, Confirmed, Completed, only for an order Claude
+ *  is sure about, and never to Lost: a cancellation is always staff's call. */
+export function planStageMove(
+  p: Pick<EmailProposal, 'stage' | 'quote_amount' | 'match_confidence'>,
+  order: { stage: string; event_date: string | null; not_verified?: boolean | null } | null,
+  today: string
+): StagePlan {
+  if (!p.stage || !order) return { action: 'none' };
+  if (p.stage === 'lost') return order.stage === 'lost' ? { action: 'none' } : { action: 'review', reason: 'Looks cancelled' };
+  const from = STAGE_PATH.indexOf(order.stage as (typeof STAGE_PATH)[number]);
+  const to = STAGE_PATH.indexOf(p.stage);
+  if (from < 0) return { action: 'review', reason: `The order is ${stageLabel(order.stage)}` };
+  if (to <= from) return { action: 'none' }; // already there or further along
+  if (p.match_confidence !== 'high') return { action: 'review', reason: 'Not sure which order' };
+  if (order.not_verified) return { action: 'review', reason: 'The order is not checked yet' };
+  if (p.stage === 'completed' && !(order.event_date && order.event_date < today)) {
+    return { action: 'review', reason: 'The event date has not passed' };
+  }
+  return { action: 'move', to: p.stage, quoted_cents: p.quote_amount !== null ? Math.round(p.quote_amount * 100) : null };
 }
