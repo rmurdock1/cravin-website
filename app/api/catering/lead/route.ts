@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { priceCart, dollarsToCents } from '@/lib/catering-pricing';
 import { findOrCreateCustomer, normalizeEmail } from '@/lib/catering-customers';
-import { formTime, isEventType, locationSlug } from '@/lib/catering';
+import { formTime, isEventType, locationSlug, splitEventAt } from '@/lib/catering';
 import { isYmd } from '@/lib/business-days';
 import { notifyNewLead } from '@/lib/catering-notify';
 import { syncLeadsToCalendar } from '@/lib/catering-calendar-sync';
@@ -116,8 +116,11 @@ export async function POST(request: Request) {
     if (priced.rejected > 0) mismatch = true;
   }
 
-  const eventDate = text('event_date', 10);
-  const eventTime = formTime(text('event_time', 40));
+  // One optional "date and time" box ("2026-12-09T13:30"). Pages cached from
+  // before it still send event_date and event_time separately.
+  const when = splitEventAt(text('event_at', 40));
+  const eventDate = when.date ?? text('event_date', 10);
+  const eventTime = when.time ?? formTime(text('event_time', 40));
   const guestsRaw = parseInt(text('guest_count', 10) ?? '', 10);
   const eventType = text('event_type', 40);
   const utensils = text('utensils_needed', 5);

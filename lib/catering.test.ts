@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_SETTINGS, formTime, leadBadges, leadValueCents, locationLabel, locationSlug, needsReply } from '@/lib/catering';
+import { DEFAULT_SETTINGS, formTime, splitEventAt, leadBadges, leadValueCents, locationLabel, locationSlug, needsReply } from '@/lib/catering';
 
 const et = (local: string) => new Date(`${local}-05:00`);
 
@@ -49,4 +49,11 @@ test('formTime turns the time picker value into a readable time', () => {
   assert.equal(formTime('around noon'), 'around noon');
   assert.equal(formTime('  '), null);
   assert.equal(formTime(null), null);
+});
+
+test('splitEventAt reads the one date and time box', () => {
+  assert.deepEqual(splitEventAt('2026-12-09T13:30'), { date: '2026-12-09', time: '1:30 PM' });
+  assert.deepEqual(splitEventAt('2026-12-09'), { date: '2026-12-09', time: null });
+  assert.deepEqual(splitEventAt(''), { date: null, time: null });
+  assert.deepEqual(splitEventAt(null), { date: null, time: null });
 });

@@ -486,12 +486,8 @@ export function CateringPageClient() {
                   </div>
                   <PreferredLocationField id="bo-location" />
                   <div className="form-group">
-                    <label htmlFor="bo-date">Event Date</label>
-                    <input type="date" id="bo-date" name="event_date" />
-                  </div>
-                  <div className="form-group">
-                    <label htmlFor="bo-time">Event Time</label>
-                    <input type="time" id="bo-time" name="event_time" />
+                    <label htmlFor="bo-when">Event Date &amp; Time</label>
+                    <input type="datetime-local" id="bo-when" name="event_at" />
                   </div>
                   <div className="form-group">
                     <label htmlFor="bo-guests">Guest Count</label>
@@ -553,12 +549,8 @@ export function CateringPageClient() {
                   </div>
                   <PreferredLocationField id="qi-location" />
                   <div className="form-group">
-                    <label htmlFor="qi-date">Approximate Event Date</label>
-                    <input type="date" id="qi-date" name="event_date" />
-                  </div>
-                  <div className="form-group">
-                    <label htmlFor="qi-time">Approximate Event Time</label>
-                    <input type="time" id="qi-time" name="event_time" />
+                    <label htmlFor="qi-when">Approximate Event Date &amp; Time</label>
+                    <input type="datetime-local" id="qi-when" name="event_at" />
                   </div>
                   <div className="form-group">
                     <label htmlFor="qi-event-type">Event Type</label>

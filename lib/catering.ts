@@ -296,6 +296,14 @@ export interface CateringDocument {
 export const CATERING_DOC_COLUMNS =
   'id, customer_id, lead_id, kind, title, invoice_number, amount_cents, paid_on, payment_method, note, file_name, created_at';
 
+/** The website's one "date and time" box ("2026-12-09T13:30") as a date and a
+ *  readable time. A blank box gives neither: staff confirm by phone or email. */
+export function splitEventAt(raw: string | null): { date: string | null; time: string | null } {
+  const m = (raw ?? '').trim().match(/^(\d{4}-\d{2}-\d{2})(?:[T ](\d{1,2}:\d{2}))?/);
+  if (!m) return { date: null, time: null };
+  return { date: m[1], time: m[2] ? formTime(m[2]) : null };
+}
+
 /** A time from the website's time picker ("13:30") as staff read it ("1:30 PM").
  *  Anything else (older browsers send what was typed) is kept as written. */
 export function formTime(raw: string | null): string | null {
