@@ -295,3 +295,14 @@ export interface CateringDocument {
 
 export const CATERING_DOC_COLUMNS =
   'id, customer_id, lead_id, kind, title, invoice_number, amount_cents, paid_on, payment_method, note, file_name, created_at';
+
+/** A time from the website's time picker ("13:30") as staff read it ("1:30 PM").
+ *  Anything else (older browsers send what was typed) is kept as written. */
+export function formTime(raw: string | null): string | null {
+  const v = (raw ?? '').trim();
+  if (!v) return null;
+  const m = v.match(/^([01]?\d|2[0-3]):([0-5]\d)(?::\d{2})?$/);
+  if (!m) return v.slice(0, 40);
+  const h = Number(m[1]);
+  return `${h % 12 || 12}:${m[2]} ${h < 12 ? 'AM' : 'PM'}`;
+}

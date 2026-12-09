@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_SETTINGS, leadBadges, leadValueCents, locationLabel, locationSlug, needsReply } from '@/lib/catering';
+import { DEFAULT_SETTINGS, formTime, leadBadges, leadValueCents, locationLabel, locationSlug, needsReply } from '@/lib/catering';
 
 const et = (local: string) => new Date(`${local}-05:00`);
 
@@ -39,4 +39,14 @@ test('badges: closed day, event soon, and mark completed', () => {
   const past = leadBadges({ ...base, stage: 'confirmed', event_date: '2026-11-28' }, now, DEFAULT_SETTINGS, []).map((b) => b.kind);
   assert.deepEqual(past, ['mark-completed']);
   assert.deepEqual(leadBadges({ ...base, stage: 'lost', event_date: '2026-12-01' }, now, DEFAULT_SETTINGS, []), []);
+});
+
+test('formTime turns the time picker value into a readable time', () => {
+  assert.equal(formTime('13:30'), '1:30 PM');
+  assert.equal(formTime('09:05'), '9:05 AM');
+  assert.equal(formTime('00:00'), '12:00 AM');
+  assert.equal(formTime('12:00'), '12:00 PM');
+  assert.equal(formTime('around noon'), 'around noon');
+  assert.equal(formTime('  '), null);
+  assert.equal(formTime(null), null);
 });

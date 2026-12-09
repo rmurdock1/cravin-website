@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { priceCart, dollarsToCents } from '@/lib/catering-pricing';
 import { findOrCreateCustomer, normalizeEmail } from '@/lib/catering-customers';
-import { isEventType, locationSlug } from '@/lib/catering';
+import { formTime, isEventType, locationSlug } from '@/lib/catering';
 import { isYmd } from '@/lib/business-days';
 import { notifyNewLead } from '@/lib/catering-notify';
 import { syncLeadsToCalendar } from '@/lib/catering-calendar-sync';
@@ -117,6 +117,7 @@ export async function POST(request: Request) {
   }
 
   const eventDate = text('event_date', 10);
+  const eventTime = formTime(text('event_time', 40));
   const guestsRaw = parseInt(text('guest_count', 10) ?? '', 10);
   const eventType = text('event_type', 40);
   const utensils = text('utensils_needed', 5);
@@ -140,6 +141,7 @@ export async function POST(request: Request) {
       location: locationSlug(text('location', 60)),
       source,
       event_date: eventDate && isYmd(eventDate) ? eventDate : null,
+      event_time: eventTime,
       guest_count: Number.isInteger(guestsRaw) && guestsRaw >= 1 && guestsRaw <= 100000 ? guestsRaw : null,
       event_type: eventType && isEventType(eventType) ? eventType : null,
       utensils_needed: utensils === 'yes' ? true : utensils === 'no' ? false : null,

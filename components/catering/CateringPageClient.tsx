@@ -490,6 +490,10 @@ export function CateringPageClient() {
                     <input type="date" id="bo-date" name="event_date" />
                   </div>
                   <div className="form-group">
+                    <label htmlFor="bo-time">Event Time</label>
+                    <input type="time" id="bo-time" name="event_time" />
+                  </div>
+                  <div className="form-group">
                     <label htmlFor="bo-guests">Guest Count</label>
                     <input type="number" id="bo-guests" name="guest_count" min="1" max="1000" placeholder="Optional" />
                   </div>
@@ -551,6 +555,10 @@ export function CateringPageClient() {
                   <div className="form-group">
                     <label htmlFor="qi-date">Approximate Event Date</label>
                     <input type="date" id="qi-date" name="event_date" />
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="qi-time">Approximate Event Time</label>
+                    <input type="time" id="qi-time" name="event_time" />
                   </div>
                   <div className="form-group">
                     <label htmlFor="qi-event-type">Event Type</label>
