@@ -42,7 +42,7 @@ test('a Saturday 9 pm request promises Monday and says we are closed now', () =>
   assert.equal(closedNow('ossining', now, []), true);
   const email = buildAutoReply(lead(), customer, 'standard', now, []);
   assert.match(email.text, /We are closed right now, and a member of our team will get back to you by Monday, Dec 7\./);
-  assert.match(email.text, /call our Ossining location at \(914\) 432-7776/);
+  assert.match(email.text, /If you need us sooner, call or text our catering line at \(914\) 313-3899\./);
 });
 
 test('a weekday request during hours promises the next business day', () => {
@@ -82,8 +82,8 @@ test('an event inside the minimum notice gets the short notice reply', () => {
   assert.equal(chooseVariant(lead({ event_date: '2026-11-20' }), now, settings, closures), 'standard');
 
   const email = buildAutoReply(lead({ event_date: '2026-12-02', location: null }), customer, 'short_notice', now, closures);
-  assert.match(email.text, /call any of our locations:\n\n- Ossining: \(914\) 432-7776\n- White Plains: \(914\) 358-5111\n- Mount Vernon: /);
-  assert.match(email.html, /<li[^>]*>Ossining: <a href="tel:\+19144327776"/);
+  assert.match(email.text, /the fastest way to get an answer is to call or text our catering line at \(914\) 313-3899\. We will also reply by email/);
+  assert.match(email.html, /<a href="tel:\+19143133899"/);
   assert.match(email.text, /We will also reply by email by Wednesday, Dec 2\./);
 });
 

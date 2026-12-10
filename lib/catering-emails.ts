@@ -113,15 +113,9 @@ export function chooseVariant(
   return 'standard';
 }
 
-/**
- * How to reach us by phone. With a store: "call our Ossining location at (914) 432-7776".
- * With no store chosen, the phrase ends in a colon and every store follows as a list,
- * so each number is easy to read and tap.
- */
-function callTo(location: string | null): { phrase: string; list: string[] | null } {
-  const s = store(location);
-  if (s) return { phrase: `call our ${s.shortName} location at ${s.phoneFormatted}.`, list: null };
-  return { phrase: 'call any of our locations:', list: locations.map((l) => `${l.shortName}: ${l.phoneFormatted}`) };
+/** How to reach us by phone: the catering line, which takes calls and texts. */
+function callTo(): { phrase: string; list: string[] | null } {
+  return { phrase: `call or text our catering line at ${brand.cateringPhoneFormatted}.`, list: null };
 }
 
 /** What the customer asked for, one line each. */
@@ -268,7 +262,7 @@ export function buildAutoReply(
       ...render([
         hi,
         `Thanks for thinking of Cravin! ${why}`,
-        `We would still love to help. We will reach out by ${replyBy} to talk through options, like picking up your order the day before.`,
+        `We would still love to help. We will reach out by ${replyBy} to talk through options, like picking up your order the day before. If you have questions before then, ${callTo().phrase}`,
         'Here is what you sent us:',
         summary,
         sign,
@@ -277,7 +271,7 @@ export function buildAutoReply(
   }
 
   if (variant === 'short_notice' && date) {
-    const c = callTo(lead.location);
+    const c = callTo();
     const call = isClosedNow
       ? `Your event is coming up soon, so the fastest way to get an answer is to call. We are closed right now and open again ${nextOpening(lead.location, now, closures)}. Please ${c.phrase}`
       : `Your event is coming up soon, so the fastest way to get an answer is to ${c.phrase}`;
@@ -302,7 +296,7 @@ export function buildAutoReply(
     lead.guest_count ? ` for ${lead.guest_count} guests` : '',
     '.',
   ].join('');
-  const call = callTo(lead.location);
+  const call = callTo();
   const when = isClosedNow
     ? `We are closed right now, and a member of our team will get back to you by ${replyBy}.`
     : `A member of our team will get back to you by ${replyBy}.`;
