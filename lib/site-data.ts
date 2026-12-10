@@ -145,6 +145,9 @@ export const brand = {
   cuisine: ['Jamaican', 'Caribbean'],
   priceRange: '$$',
   ezcaterUrl: 'https://www.ezcater.com/catering/pvt/cravin-jamaican-cuisine-3',
+  /** The catering line (Quo). Rings the Catering Manager; takes calls and texts. */
+  cateringPhone: '+19143133899',
+  cateringPhoneFormatted: '(914) 313-3899',
   domain: 'https://www.cravinjc.com',
 };
 
