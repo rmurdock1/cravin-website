@@ -4,6 +4,7 @@ import { isOutgoing } from '@/lib/catering-email-parse';
 import { syncLeadsToCalendar } from '@/lib/catering-calendar-sync';
 import { labelOf, STAGES } from '@/lib/catering';
 import { nyParts } from '@/lib/business-days';
+import { formatPhone } from '@/lib/catering-customers';
 
 // SERVER-ONLY. New mail can move its order's stage without staff: a reply staff
 // sent moves a New order to Contacted, a quote with a total moves it to Quoted,
@@ -19,6 +20,9 @@ interface EmailRow {
   forwarded_by: string | null;
   to_emails: string | null;
   subject: string | null;
+  channel?: 'email' | 'call';
+  call_direction?: 'incoming' | 'outgoing' | null;
+  call_phone?: string | null;
 }
 
 /** Returns what happened, or null when the email is left for staff as usual. */
@@ -36,7 +40,9 @@ export async function autoMoveStage(
   if (!order) return null;
 
   const plan = planStageMove(p, order, nyParts(new Date()).ymd);
-  const outgoing = isOutgoing(email.from_email, email.forwarded_by);
+  const isCall = email.channel === 'call';
+  // Staff took part: a reply sent from the catering inbox, or any call on the catering line.
+  const outgoing = isCall || isOutgoing(email.from_email, email.forwarded_by);
   // Anything else in the email still needs staff, unless the email only shows a stage.
   const nothingElse = changedFields(p.changes, order).length === 0;
   const auto: AutoAppliedInfo = { lead_id: leadId };
@@ -73,13 +79,15 @@ export async function autoMoveStage(
   if (!nothingElse) return { status: 'proposed', auto };
 
   // Nothing left for staff: keep the email on the order's timeline and close it.
-  const who = outgoing
+  const who = isCall
+    ? `${email.call_direction === 'outgoing' ? 'Call to' : 'Call from'} ${email.call_phone ? formatPhone(email.call_phone) : 'the customer'}`
+    : outgoing
     ? `Email sent to ${email.to_emails ?? 'the customer'}`
     : `Email from ${email.from_name ? `${email.from_name} <${email.from_email ?? ''}>` : email.from_email ?? 'unknown sender'}`;
   await db.from('catering_lead_events').insert({
     lead_id: leadId,
     type: 'note',
-    body: [`${who}: ${email.subject ?? '(no subject)'}`, p.summary, p.note].filter(Boolean).join('\n'),
+    body: [isCall ? who : `${who}: ${email.subject ?? '(no subject)'}`, p.summary, p.note].filter(Boolean).join('\n'),
     metadata: { email_id: email.id, auto: true },
   });
   return { status: 'applied', auto };

@@ -4,7 +4,8 @@ import { revalidatePath } from 'next/cache';
 import { requireOwner } from '@/lib/admin-auth';
 import { logCateringAudit } from '@/lib/catering-server';
 import { isYmd, nyParts } from '@/lib/business-days';
-import { locations } from '@/lib/site-data';
+import { brand, locations } from '@/lib/site-data';
+import { connectQuo, disconnectQuo } from '@/lib/quo';
 import { DEFAULT_SETTINGS, parseSettings } from '@/lib/catering';
 import { buildAutoReply, buildStaffAlert, type EmailLead } from '@/lib/catering-emails';
 import { mailConfigured, sendMail } from '@/lib/mail';
@@ -264,4 +265,27 @@ export async function checkInboxNow(): Promise<ActionState> {
     r.remaining && 'more are still being read',
   ].filter(Boolean);
   return { ok: !r.failed, message: `${parts.join(', ')}.` };
+}
+
+// ---------- Phone calls (Quo) ----------
+
+/** Creates the Quo webhook that sends finished calls on the catering line here. */
+export async function connectQuoCalls(): Promise<ActionState> {
+  const ctx = await requireOwner();
+  try {
+    await connectQuo(createAdminClient(), `${brand.domain}/api/quo/webhook`, ctx.user.id);
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : String(e) };
+  }
+  await logCateringAudit(ctx.user, 'quo_connect', 'catering_settings', 'quo');
+  refreshInbox();
+  return { ok: true, message: 'Connected. The next call on the catering line will show up in the Inbox once Quo has its transcript.' };
+}
+
+export async function disconnectQuoCalls(): Promise<ActionState> {
+  const ctx = await requireOwner();
+  await disconnectQuo(createAdminClient());
+  await logCateringAudit(ctx.user, 'quo_disconnect', 'catering_settings', 'quo');
+  refreshInbox();
+  return { ok: true, message: 'Disconnected. Calls are no longer sent to the Inbox.' };
 }

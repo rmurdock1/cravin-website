@@ -19,10 +19,11 @@ const INBOX_VIEWS = [
 type ViewKey = (typeof INBOX_VIEWS)[number]['key'];
 
 const PAGE = 100;
-const BASE_COLUMNS = 'id, status, received_at, from_name, from_email, forwarded_by, to_emails, subject, snippet, skip_reason, error, attempts, proposal, matched_customer_id, applied_lead_id';
+const BASE_COLUMNS = 'id, gmail_message_id, status, received_at, from_name, from_email, forwarded_by, to_emails, subject, snippet, skip_reason, error, attempts, proposal, matched_customer_id, applied_lead_id';
 
 interface Row {
   id: string;
+  gmail_message_id: string;
   status: string;
   received_at: string;
   from_name: string | null;
@@ -146,7 +147,12 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
                         {e.status === 'dismissed' ? 'Dismissed' : e.auto_applied ? 'Done automatically' : 'Applied'}
                       </span>
                     )}
-                    {isOutgoing(e.from_email, e.forwarded_by) ? (
+                    {e.gmail_message_id.startsWith('quo:') ? (
+                      <>
+                        <span className="catering-inbox-kind">Call</span>
+                        <strong>{isOutgoing(e.from_email, e.forwarded_by) ? `To ${e.to_emails || 'the customer'}` : e.from_name || 'Unknown caller'}</strong>
+                      </>
+                    ) : isOutgoing(e.from_email, e.forwarded_by) ? (
                       <>
                         <span className="catering-inbox-kind">Sent by us</span>
                         <strong>To {e.to_emails || 'the customer'}</strong>
