@@ -8,7 +8,7 @@ import { logCateringAudit } from '@/lib/catering-server';
 import { removeFromCalendar, syncCustomerToCalendar, syncLeadsToCalendar } from '@/lib/catering-calendar-sync';
 import { findOrCreateCustomer, normalizeEmail, normalizePhone } from '@/lib/catering-customers';
 import { dollarsToCents } from '@/lib/catering-pricing';
-import { CHANGE_FIELDS, type EmailProposal, type OrderChanges } from '@/lib/catering-email-proposal';
+import { CHANGE_FIELDS, STAGE_PATH, type EmailProposal, type OrderChanges } from '@/lib/catering-email-proposal';
 import { kickEmailWorker } from '@/lib/catering-email-sync';
 import { isYmd } from '@/lib/business-days';
 import {
@@ -677,12 +677,22 @@ export async function applyEmail(_prev: ActionState, fd: FormData): Promise<Acti
     await logCateringAudit(ctx.user, 'catering_lead_create', 'catering_lead', leadId, { source: 'email', email_id: email.id });
   }
 
-  if (stage === 'confirmed') {
-    const { data } = await ctx.supabase.from('catering_leads').select('quoted_cents, final_cents').eq('id', leadId).single();
-    const extra = data && data.final_cents === null && data.quoted_cents !== null ? { final_cents: data.quoted_cents } : {};
-    await moveStage(ctx, leadId, 'confirmed', extra, 'Confirmed by email', false);
-  } else if (stage === 'lost') {
+  if (stage === 'lost') {
     await moveStage(ctx, leadId, 'lost', { lost_reason: 'other: Cancelled by email' }, 'Cancelled by email', false);
+  } else if (stage) {
+    // Forward only: an older email never pulls an order back.
+    const { data } = await ctx.supabase.from('catering_leads').select('stage, quoted_cents, final_cents').eq('id', leadId).single();
+    const at = STAGE_PATH.indexOf((data?.stage ?? 'new') as (typeof STAGE_PATH)[number]);
+    if (data && at >= 0 && STAGE_PATH.indexOf(stage) > at) {
+      const extra: Record<string, unknown> = {};
+      const quoted = proposal?.quote_amount != null ? Math.round(proposal.quote_amount * 100) : null;
+      if (stage === 'quoted' && quoted !== null) extra.quoted_cents = quoted;
+      const q = quoted ?? data.quoted_cents;
+      if ((stage === 'confirmed' || stage === 'completed') && data.final_cents === null && q !== null) extra.final_cents = q;
+      if (stage !== 'quoted' || extra.quoted_cents !== undefined || data.quoted_cents !== null) {
+        await moveStage(ctx, leadId, stage, extra, `${labelOf(STAGES, stage)} by email`, false);
+      }
+    }
   }
 
   await admin

@@ -135,10 +135,13 @@ export function skipReason(m: GmailMessage, fromEmail: string | null, forwardedB
   const labels = m.labelIds ?? [];
   const h = m.payload?.headers;
   // The sweep of older mail also reads archived mail; new mail must be in the inbox.
-  if (!sweep && !labels.includes('INBOX')) return 'Not in the inbox';
+  // Staff replies sent from Gmail carry SENT; they show what staff told the customer.
+  const sentByStaff = labels.includes('SENT') && !labels.includes('DRAFT');
+  if (!sweep && !labels.includes('INBOX') && !sentByStaff) return 'Not in the inbox';
   if (labels.includes('DRAFT')) return 'Draft';
   if (labels.includes('CATEGORY_PROMOTIONS') || labels.includes('CATEGORY_SOCIAL')) return 'Promotions or social';
-  if (fromEmail === CATERING_MAILBOX && !forwardedBy) return 'Sent by the catering tool';
+  // Copies of the tool's own emails (alerts, auto-replies) arrive in the inbox without SENT.
+  if (fromEmail === CATERING_MAILBOX && !forwardedBy && !sentByStaff) return 'Sent by the catering tool';
   if (fromEmail && /^(mailer-daemon|postmaster)@/.test(fromEmail)) return 'Bounce';
   const auto = header(h, 'Auto-Submitted');
   if (auto && auto.toLowerCase() !== 'no') return 'Automatic reply';
@@ -244,3 +247,6 @@ export function contactsIn(
   }
   return { emails: [...emails].slice(0, 10), phones: [...phones].slice(0, 10) };
 }
+
+/** Mail staff sent from the catering inbox (not a forward of a customer's email). */
+export const isOutgoing = (fromEmail: string | null, forwardedBy: string | null) => isOwn(fromEmail) && !forwardedBy;

@@ -112,8 +112,10 @@ export default async function CateringSettingsPage({ searchParams }: { searchPar
         <section className="admin-applicant-block" id="email-intake">
           <h2>Email intake</h2>
           <p className="admin-hint">
-            New mail to {CATERING_GOOGLE_ACCOUNT}, including emails staff forward to it, is read by Claude. Emails about catering show up
-            in Catering &gt; Inbox with the customer and order they belong to and what should change. Nothing changes until someone
+            New mail to {CATERING_GOOGLE_ACCOUNT}, including emails staff forward to it, and replies staff send from it are read by Claude.
+            When an email clearly moves an order forward (a reply sent moves New to Contacted, a quote with a total moves it to Quoted, the
+            customer booking or paying moves it to Confirmed), the stage changes on its own and the order timeline says why. It never
+            moves an order back or marks it Lost. Changes to dates, guests and other details wait in Catering &gt; Inbox until someone
             clicks Apply. Mail that was already in the inbox before intake was turned on is not read; forward it to {CATERING_GOOGLE_ACCOUNT}{' '}
             to add it.
           </p>

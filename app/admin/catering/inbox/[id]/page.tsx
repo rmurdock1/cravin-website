@@ -6,6 +6,7 @@ import { formatDateTime, formatEventDate, labelOf, locationLabel, STAGES } from 
 import { describeAutoApplied, EMAIL_KINDS, type AutoAppliedInfo, type EmailProposal, type OrderChanges } from '@/lib/catering-email-proposal';
 import { CateringNav } from '../../CateringNav';
 import { EmailCard, EmailRowActions, type InboxEmail, type InboxOrder } from '../EmailCard';
+import { isOutgoing } from '@/lib/catering-email-parse';
 
 export const dynamic = 'force-dynamic';
 
@@ -68,6 +69,7 @@ export default async function InboxEmailPage({ params }: { params: Promise<{ id:
   const orders: InboxOrder[] = ((leads ?? []) as LeadRow[]).map((l) => ({
     id: l.id,
     label: `${l.event_date ? formatEventDate(l.event_date) : 'No date'} · ${l.guest_count ? `${l.guest_count} guests` : 'guests not set'} · ${locationLabel(l.location)} · ${labelOf(STAGES, l.stage)}`,
+    stage: l.stage,
     current: {
       event_date: l.event_date,
       event_time: l.event_time,
@@ -168,7 +170,13 @@ export default async function InboxEmailPage({ params }: { params: Promise<{ id:
                 <dd>{email.forwarded_by}</dd>
               </>
             )}
-            <dt>Received</dt>
+            {isOutgoing(email.from_email, email.forwarded_by) && (
+              <>
+                <dt>To</dt>
+                <dd>{email.to_emails}</dd>
+              </>
+            )}
+            <dt>{isOutgoing(email.from_email, email.forwarded_by) ? 'Sent' : 'Received'}</dt>
             <dd>
               {formatDateTime(email.received_at)}
               {email.from_sweep ? ' (older email, from the sweep)' : ''}

@@ -6,6 +6,7 @@ import { getGoogleConnection } from '@/lib/google';
 import { describeAutoApplied, EMAIL_KINDS, type AutoAppliedInfo, type EmailProposal } from '@/lib/catering-email-proposal';
 import { CateringNav } from '../CateringNav';
 import { EmailRowActions } from './EmailCard';
+import { isOutgoing } from '@/lib/catering-email-parse';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,7 +19,7 @@ const INBOX_VIEWS = [
 type ViewKey = (typeof INBOX_VIEWS)[number]['key'];
 
 const PAGE = 100;
-const BASE_COLUMNS = 'id, status, received_at, from_name, from_email, subject, snippet, skip_reason, error, attempts, proposal, matched_customer_id, applied_lead_id';
+const BASE_COLUMNS = 'id, status, received_at, from_name, from_email, forwarded_by, to_emails, subject, snippet, skip_reason, error, attempts, proposal, matched_customer_id, applied_lead_id';
 
 interface Row {
   id: string;
@@ -26,6 +27,8 @@ interface Row {
   received_at: string;
   from_name: string | null;
   from_email: string | null;
+  forwarded_by: string | null;
+  to_emails: string | null;
   subject: string | null;
   snippet: string | null;
   skip_reason: string | null;
@@ -83,8 +86,8 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
         <div>
           <h1>Inbox</h1>
           <p className="admin-hint">
-            Emails to catering@cravinjc.com that Claude read as catering. Open one to check what it found and apply it to an order.
-            Nothing changes until you do.
+            Emails to and from catering@cravinjc.com that Claude read as catering. Open one to check what it found and apply it to an
+            order. Clear stage moves (a reply sent, a quote, a booking) happen on their own and are marked here; details wait for you.
           </p>
         </div>
       </div>
@@ -140,10 +143,17 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
                     {e.from_sweep && <span className="catering-inbox-kind is-old">Older email</span>}
                     {view === 'done' && (
                       <span className={`catering-inbox-kind ${e.status === 'applied' ? 'is-ok' : ''}`}>
-                        {e.status === 'dismissed' ? 'Dismissed' : e.auto_applied ? 'Filled in automatically' : 'Applied'}
+                        {e.status === 'dismissed' ? 'Dismissed' : e.auto_applied ? 'Done automatically' : 'Applied'}
                       </span>
                     )}
-                    <strong>{e.from_name || e.from_email || 'Unknown sender'}</strong>
+                    {isOutgoing(e.from_email, e.forwarded_by) ? (
+                      <>
+                        <span className="catering-inbox-kind">Sent by us</span>
+                        <strong>To {e.to_emails || 'the customer'}</strong>
+                      </>
+                    ) : (
+                      <strong>{e.from_name || e.from_email || 'Unknown sender'}</strong>
+                    )}
                     <span className="admin-hint">
                       {customer ? `Customer on file${customer.company ? `, ${customer.company}` : ''}` : view === 'review' ? 'New customer' : ''}
                     </span>

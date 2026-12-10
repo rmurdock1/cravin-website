@@ -1,7 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { GMAIL_SCOPE, GOOGLE_CONNECTION_ID, gmailRequest, type GoogleResult } from '@/lib/google';
-import { parseGmailMessage, contactsIn, type GmailMessage, type TeamContacts } from '@/lib/catering-email-parse';
+import { parseGmailMessage, contactsIn, isOutgoing, type GmailMessage, type TeamContacts } from '@/lib/catering-email-parse';
+import { autoMoveStage } from '@/lib/catering-email-stage';
 import { normalizeEmail, normalizePhone } from '@/lib/catering-customers';
 import { aiConfigured, proposeForEmail, type CandidateOrder } from '@/lib/catering-email-ai';
 import { addDays, nyParts } from '@/lib/business-days';
@@ -29,7 +30,7 @@ export const GMAIL_TOPIC = process.env.GOOGLE_PUBSUB_TOPIC || 'projects/cravin-c
 const MAX_ATTEMPTS = 3;
 const CLAIM_STALE_MS = 3 * 60_000;
 /** When the history Gmail keeps has run out, look back this far instead. */
-const CATCH_UP_QUERY = 'in:inbox newer_than:3d';
+const CATCH_UP_QUERY = '{in:inbox in:sent} newer_than:3d';
 
 function gmailError(res: GoogleResult, what: string) {
   const err = res.body?.error as { message?: string } | undefined;
@@ -53,7 +54,7 @@ const saveConnection = (db: SupabaseClient, fields: Record<string, unknown>) =>
 /** Asks Gmail to report inbox changes to Pub/Sub. Returns an error when push isn't
  *  set up (intake then runs on the 30-minute check). */
 async function watch(): Promise<{ historyId: string; expires: string } | { error: string }> {
-  const res = await gmailRequest('POST', '/watch', { topicName: GMAIL_TOPIC, labelIds: ['INBOX'], labelFilterBehavior: 'include' });
+  const res = await gmailRequest('POST', '/watch', { topicName: GMAIL_TOPIC, labelIds: ['INBOX', 'SENT'], labelFilterBehavior: 'include' });
   if (res.status >= 300) return { error: gmailError(res, 'Instant updates are not set up') };
   return { historyId: String(res.body?.historyId), expires: new Date(Number(res.body?.expiration)).toISOString() };
 }
@@ -121,7 +122,10 @@ async function storeMessage(db: SupabaseClient, id: string, sweep = false): Prom
   return true;
 }
 
-/** Saves every inbox message added since the last read. Returns how many were new. */
+/** Gmail history ids are big whole numbers sent as text. */
+const laterHistoryId = (a: string, b: string) => a.length > b.length || (a.length === b.length && a > b);
+
+/** Saves every inbox message, and every message staff sent, added since the last read. Returns how many were new. */
 export async function fetchNewEmails(db: SupabaseClient): Promise<number> {
   const conn = await connection(db);
   if (!conn?.gmail_enabled || !conn.gmail_history_id) return 0;
@@ -130,21 +134,27 @@ export async function fetchNewEmails(db: SupabaseClient): Promise<number> {
   let latest = conn.gmail_history_id;
   let pageToken: string | undefined;
   let expired = false;
-  do {
-    const q = new URLSearchParams({ startHistoryId: conn.gmail_history_id, historyTypes: 'messageAdded', labelId: 'INBOX' });
-    if (pageToken) q.set('pageToken', pageToken);
-    const res = await gmailRequest('GET', `/history?${q}`);
-    if (res.status === 404) {
-      expired = true;
-      break;
-    }
-    if (res.status >= 300) throw new Error(gmailError(res, 'Could not check the inbox'));
-    for (const h of (res.body?.history as { messagesAdded?: { message: { id: string } }[] }[] | undefined) ?? []) {
-      for (const m of h.messagesAdded ?? []) ids.add(m.message.id);
-    }
-    latest = String(res.body?.historyId ?? latest);
-    pageToken = res.body?.nextPageToken as string | undefined;
-  } while (pageToken);
+  // Received mail, and replies staff sent from the catering inbox.
+  for (const labelId of ['INBOX', 'SENT']) {
+    if (expired) break;
+    pageToken = undefined;
+    do {
+      const q = new URLSearchParams({ startHistoryId: conn.gmail_history_id, historyTypes: 'messageAdded', labelId });
+      if (pageToken) q.set('pageToken', pageToken);
+      const res = await gmailRequest('GET', `/history?${q}`);
+      if (res.status === 404) {
+        expired = true;
+        break;
+      }
+      if (res.status >= 300) throw new Error(gmailError(res, 'Could not check the inbox'));
+      for (const h of (res.body?.history as { messagesAdded?: { message: { id: string } }[] }[] | undefined) ?? []) {
+        for (const m of h.messagesAdded ?? []) ids.add(m.message.id);
+      }
+      const at = String(res.body?.historyId ?? latest);
+      if (laterHistoryId(at, latest)) latest = at;
+      pageToken = res.body?.nextPageToken as string | undefined;
+    } while (pageToken);
+  }
 
   if (expired) {
     // Gmail keeps about a week of history. After a long gap, read the last few days instead.
@@ -468,6 +478,7 @@ export async function processNextEmail(db: SupabaseClient): Promise<ProcessOutco
         subject: row.subject,
         body,
         attachments: [],
+        outgoing: isOutgoing(row.from_email, row.forwarded_by),
       },
       found.candidates,
       found.knownCustomer,
@@ -483,6 +494,13 @@ export async function processNextEmail(db: SupabaseClient): Promise<ProcessOutco
       status = r.status;
       customerId = r.customerId;
       sweepFields = { auto_applied: r.auto, ...(r.status === 'applied' ? { applied_lead_id: r.leadId } : {}) };
+    } else if (proposal.about_catering && picked) {
+      // New mail: a clear stage change on an order Claude is sure about happens now.
+      const r = await autoMoveStage(db, row, proposal, picked.lead_id);
+      if (r) {
+        status = r.status;
+        sweepFields = { auto_applied: r.auto, ...(r.status === 'applied' ? { applied_lead_id: picked.lead_id } : {}) };
+      }
     }
     await db
       .from('catering_emails')

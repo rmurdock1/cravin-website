@@ -9,7 +9,7 @@ import {
   parseGmailMessage,
   type GmailMessage,
 } from './catering-email-parse';
-import { changedFields, cleanProposal, describeAutoApplied, planOrderFill, type EmailProposal } from './catering-email-proposal';
+import { changedFields, cleanProposal, describeAutoApplied, planOrderFill, planStageMove, type EmailProposal } from './catering-email-proposal';
 
 const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_');
 
@@ -132,7 +132,7 @@ test('cleanProposal keeps valid fields and drops the rest', () => {
       match_confidence: 'high',
       match_reason: 'same email',
       changes: { event_date: '2026-12-21', event_time: '12-2pm', guest_count: 60, location: 'White Plains', event_type: 'party', utensils_needed: true },
-      stage: 'completed',
+      stage: 'spam',
       note: 'Vegetarian option for 5',
     },
     new Set(['O1', 'O2'])
@@ -141,7 +141,7 @@ test('cleanProposal keeps valid fields and drops the rest', () => {
   assert.equal(p.customer.email, 'maria@acme.com');
   assert.equal(p.changes.location, 'white-plains');
   assert.equal(p.changes.event_type, null); // not one of ours
-  assert.equal(p.stage, null); // emails may only suggest confirmed or lost
+  assert.equal(p.stage, null); // emails never suggest New or Spam
   assert.ok(!p.summary.includes('—'));
 
   const unknownRef = cleanProposal({ about_catering: true, kind: 'x', lead_ref: 'O9', match_confidence: 'high', changes: { event_date: '12/21' } }, new Set(['O1']));
@@ -166,6 +166,8 @@ const proposal = (over: Partial<Omit<EmailProposal, 'changes'>> & { changes?: Pa
   match_confidence: null,
   match_reason: null,
   stage: null,
+  stage_reason: null,
+  quote_amount: null,
   note: null,
   ...over,
   changes: { event_date: null, event_time: null, guest_count: null, location: null, event_type: null, utensils_needed: null, ...over.changes },
@@ -204,4 +206,43 @@ test('describeAutoApplied says what was filled in', () => {
     "Filled in automatically: the customer's phone and company; the order's guests, time."
   );
   assert.equal(describeAutoApplied({ new_order: true, lead_id: 'x' }), 'Filled in automatically: a past order.');
+});
+
+test('planStageMove: forward only, sure matches only, never Lost on its own', () => {
+  const sure = { match_confidence: 'high' as const, quote_amount: null };
+  const order = (stage: string, event_date: string | null = '2026-12-21') => ({ stage, event_date });
+  const today = '2026-12-08';
+  assert.deepEqual(planStageMove({ ...sure, stage: 'contacted' }, order('new'), today), { action: 'move', to: 'contacted', quoted_cents: null });
+  assert.deepEqual(planStageMove({ ...sure, stage: 'quoted', quote_amount: 590.75 }, order('contacted'), today), {
+    action: 'move',
+    to: 'quoted',
+    quoted_cents: 59075,
+  });
+  // Never backward, and nothing to do when already there.
+  assert.deepEqual(planStageMove({ ...sure, stage: 'contacted' }, order('confirmed'), today), { action: 'none' });
+  assert.deepEqual(planStageMove({ ...sure, stage: 'confirmed' }, order('confirmed'), today), { action: 'none' });
+  // Unsure match, cancellations, closed or unchecked orders go to staff.
+  assert.equal(planStageMove({ ...sure, match_confidence: 'medium', stage: 'confirmed' }, order('quoted'), today).action, 'review');
+  assert.equal(planStageMove({ ...sure, stage: 'lost' }, order('quoted'), today).action, 'review');
+  assert.equal(planStageMove({ ...sure, stage: 'confirmed' }, order('lost'), today).action, 'review');
+  assert.equal(planStageMove({ ...sure, stage: 'confirmed' }, { ...order('new'), not_verified: true }, today).action, 'review');
+  // Completed only once the event date has passed.
+  assert.equal(planStageMove({ ...sure, stage: 'completed' }, order('confirmed'), today).action, 'review');
+  assert.equal(planStageMove({ ...sure, stage: 'completed' }, order('confirmed', '2026-12-05'), today).action, 'move');
+  assert.deepEqual(planStageMove({ ...sure, stage: 'confirmed' }, null, today), { action: 'none' });
+});
+
+test('cleanProposal: a quote without an amount only counts as contact', () => {
+  const p = cleanProposal({ about_catering: true, kind: 'question', summary: 'x', stage: 'quoted', quote_amount: null, stage_reason: 'Sent prices' }, new Set());
+  assert.equal(p.stage, 'contacted');
+  const q = cleanProposal({ about_catering: true, kind: 'question', summary: 'x', stage: 'quoted', quote_amount: 699, stage_reason: 'Sent a quote' }, new Set());
+  assert.equal(q.stage, 'quoted');
+  assert.equal(q.quote_amount, 699);
+});
+
+test('describeAutoApplied mentions an automatic stage move', () => {
+  assert.equal(
+    describeAutoApplied({ lead_id: 'x', stage: { from: 'new', to: 'contacted' } }),
+    'Moved the order from New to Contacted automatically. Filled in automatically: a note on the order.'
+  );
 });

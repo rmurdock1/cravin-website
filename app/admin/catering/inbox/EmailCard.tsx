@@ -2,8 +2,8 @@
 
 import Link from 'next/link';
 import { useState, useTransition } from 'react';
-import { EVENT_TYPES, formatDateTime, formatEventDate, labelOf, locationLabel } from '@/lib/catering';
-import { CHANGE_FIELDS, EMAIL_KINDS, type EmailProposal, type OrderChanges } from '@/lib/catering-email-proposal';
+import { EVENT_TYPES, formatDateTime, formatEventDate, labelOf, locationLabel, STAGES } from '@/lib/catering';
+import { CHANGE_FIELDS, EMAIL_KINDS, STAGE_PATH, type EmailProposal, type OrderChanges } from '@/lib/catering-email-proposal';
 import { locations } from '@/lib/site-data';
 import { Status, useSubmit } from '../LeadControls';
 import { applyEmail, reviewEmail, type ActionState } from '../actions';
@@ -29,6 +29,7 @@ export interface InboxEmail {
 export interface InboxOrder {
   id: string;
   label: string;
+  stage: string;
   current: OrderChanges;
 }
 
@@ -111,7 +112,12 @@ export function EmailCard({
   const suggested = email.matched_lead_id && orders.some((o) => o.id === email.matched_lead_id) ? email.matched_lead_id : 'new';
   const [target, setTarget] = useState<string>(suggested);
   const current = orders.find((o) => o.id === target)?.current ?? null;
+  const orderStage = orders.find((o) => o.id === target)?.stage ?? 'new';
+  // An email only moves an order forward (or to Lost); hide a move that would pull it back.
+  const stageAt = STAGE_PATH.indexOf(orderStage as (typeof STAGE_PATH)[number]);
   const p = proposal;
+  const stageOffer =
+    p?.stage && (p.stage === 'lost' ? orderStage !== 'lost' : stageAt >= 0 && STAGE_PATH.indexOf(p.stage) > stageAt) ? p.stage : null;
   const proposed = CHANGE_FIELDS.filter((f) => p && p.changes[f.key] !== null);
   const done = state?.ok || dismissState?.ok;
 
@@ -240,10 +246,17 @@ export function EmailCard({
 
         <fieldset className="catering-inbox-changes">
           <legend>Also</legend>
-          {p?.stage && (
+          {stageOffer && (
             <label className="catering-inbox-option">
               <input type="checkbox" name="use_stage" defaultChecked className="catering-inbox-tick" />
-              <span>{p.stage === 'confirmed' ? 'Move the order to Confirmed' : 'Mark the order Lost (cancelled by email)'}</span>
+              <span>
+                {stageOffer === 'lost'
+                  ? 'Mark the order Lost (cancelled by email)'
+                  : `Move the order to ${labelOf(STAGES, stageOffer)}${
+                      stageOffer === 'quoted' && p?.quote_amount != null ? ` with a quote of $${p.quote_amount.toFixed(2)}` : ''
+                    }`}
+                {p?.stage_reason && <span className="admin-hint"> ({p.stage_reason})</span>}
+              </span>
             </label>
           )}
           <label className="catering-inbox-option">
