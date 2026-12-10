@@ -43,7 +43,14 @@ Details:
 - Event types: ${EVENT_TYPES.map((e) => `${e.value} (${e.label})`).join(', ')}.
 - summary: one short plain sentence a busy manager can act on, for example "Maria at Acme wants lunch for 40 at White Plains on Dec 12." Do not use em dashes.
 - stage: where this email puts the order, following the stage description. Judge only from this email and its quoted thread. stage_reason says what shows it in a few plain words.
-- note: menu choices, dietary needs, delivery address or payment details worth keeping on the order. Keep it short.`;
+- note: menu choices, dietary needs, delivery address or payment details worth keeping on the order. Keep it short.
+
+Phone calls:
+- Some items are not emails but transcripts of calls on Cravin's catering phone line, written by speech recognition. Lines starting "Cravin:" are staff; "Customer:" is the other person. Treat a call like an email: the same fields, the same matching and stage rules.
+- Speech recognition gets names, numbers and dates wrong. Fill a detail only when it is said clearly; when a number is unclear (guests, a price), leave it null and say so in note.
+- A real conversation about the order with staff means the order is at least "contacted". A price staff gave for the order on the call means "quoted" (quote_amount is the total). The customer agreeing to book means "confirmed".
+- Voicemail greetings, wrong numbers, sales calls and calls that are not about catering: about_catering is false.
+- The customer's phone number is the caller's number, given above the transcript. Put it in customer.phone.`;
 
 export interface CandidateOrder {
   ref: string;
@@ -63,6 +70,8 @@ export interface EmailForAi {
   attachments: string[];
   /** Sent by staff from the catering inbox, rather than received. */
   outgoing?: boolean;
+  /** Set when this is a phone call on the catering line; body is the transcript. */
+  call?: { direction: 'incoming' | 'outgoing'; phone: string | null; duration: number | null; quoSummary: string | null };
 }
 
 function userMessage(email: EmailForAi, candidates: CandidateOrder[], knownCustomer: string | null): string {
@@ -75,10 +84,30 @@ function userMessage(email: EmailForAi, candidates: CandidateOrder[], knownCusto
   });
   const body =
     email.body.length > BODY_PROMPT_CHARS ? `${email.body.slice(0, BODY_PROMPT_CHARS)}\n[...the rest of the email was cut]` : email.body;
-  return [
+  const head = [
     'Existing orders that could match:',
     candidates.length ? candidates.map((c) => `${c.ref} | ${c.line}`).join('\n') : '(none)',
-    knownCustomer ? `\nThe sender's email or phone matches this customer on file: ${knownCustomer}` : '',
+    knownCustomer ? `\nThe ${email.call ? "caller's phone" : "sender's email or phone"} matches this customer on file: ${knownCustomer}` : '',
+  ];
+  if (email.call) {
+    const c = email.call;
+    return [
+      ...head,
+      `\nCall ended ${received}`,
+      '<call>',
+      c.direction === 'incoming' ? `The customer called Cravin's catering line from ${c.phone ?? 'a hidden number'}.` : `Cravin called the customer at ${c.phone ?? 'an unknown number'} from the catering line.`,
+      c.duration ? `Length: ${Math.round(c.duration / 60)} min` : '',
+      c.quoSummary ? `The phone service's own summary (may be incomplete):\n${c.quoSummary}` : '',
+      '',
+      'Transcript:',
+      body || '(no transcript)',
+      '</call>',
+    ]
+      .filter((l) => l !== '')
+      .join('\n');
+  }
+  return [
+    ...head,
     `\nEmail received ${received}`,
     '<email>',
     email.outgoing ? 'Sent by Cravin from the catering inbox.' : '',

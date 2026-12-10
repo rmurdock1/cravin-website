@@ -597,7 +597,7 @@ export async function applyEmail(_prev: ActionState, fd: FormData): Promise<Acti
   const emailId = String(fd.get('id') ?? '');
   const { data: email } = await admin
     .from('catering_emails')
-    .select('id, status, subject, from_email, from_name, body_text, proposal, matched_customer_id')
+    .select('id, gmail_message_id, status, subject, from_email, from_name, body_text, proposal, matched_customer_id')
     .eq('id', emailId)
     .maybeSingle();
   if (!email) return { ok: false, message: 'Email not found.' };
@@ -614,7 +614,8 @@ export async function applyEmail(_prev: ActionState, fd: FormData): Promise<Acti
   const stage = fd.get('use_stage') === 'on' ? proposal?.stage ?? null : null;
   const note = fd.get('use_note') === 'on' ? str(fd, 'note', 2000) : null;
   const from = email.from_name ? `${email.from_name} <${email.from_email ?? ''}>` : email.from_email ?? 'unknown sender';
-  const timelineNote = [`Email from ${from}: ${email.subject ?? '(no subject)'}`, proposal?.summary, note].filter(Boolean).join('\n');
+  const heading = email.gmail_message_id.startsWith('quo:') ? email.subject ?? 'Phone call' : `Email from ${from}: ${email.subject ?? '(no subject)'}`;
+  const timelineNote = [heading, proposal?.summary, note].filter(Boolean).join('\n');
 
   const target = String(fd.get('target') ?? 'new');
   let leadId: string;

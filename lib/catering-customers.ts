@@ -24,6 +24,13 @@ export function normalizePhone(v: string | null | undefined): string | null {
   return null;
 }
 
+/** "+19145550100" as people read it: "(914) 555-0100". Other numbers are kept as given. */
+export function formatPhone(p: string): string {
+  const d = p.replace(/\D/g, '');
+  const ten = d.length === 11 && d.startsWith('1') ? d.slice(1) : d;
+  return ten.length === 10 ? `(${ten.slice(0, 3)}) ${ten.slice(3, 6)}-${ten.slice(6)}` : p;
+}
+
 export interface CustomerInput {
   full_name: string;
   email: string | null;

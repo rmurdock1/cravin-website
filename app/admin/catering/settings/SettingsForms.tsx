@@ -8,6 +8,8 @@ import type { ActionState } from '../actions';
 import {
   addClosure,
   checkInboxNow,
+  connectQuoCalls,
+  disconnectQuoCalls,
   startEmailSweep,
   stopEmailSweep,
   disconnectGoogle,
@@ -279,6 +281,34 @@ export function SweepButtons({ running }: { running: boolean }) {
           }}
         >
           {pending ? 'Starting…' : 'Read the last 6 months'}
+        </button>
+      )}
+      <Status state={state} />
+    </div>
+  );
+}
+
+export function QuoButtons({ connected }: { connected: boolean }) {
+  const [pending, startTransition] = useTransition();
+  const [state, setState] = useState<ActionState>(null);
+  const run = (fn: () => Promise<ActionState>) => startTransition(async () => setState(await fn()));
+  return (
+    <div className="catering-quick-row">
+      {connected ? (
+        <button
+          type="button"
+          className="btn btn-outline"
+          disabled={pending}
+          onClick={() => {
+            if (!window.confirm('Disconnect Quo? Calls stop showing up in the Inbox. Calls themselves are not affected.')) return;
+            run(disconnectQuoCalls);
+          }}
+        >
+          {pending ? 'Disconnecting…' : 'Disconnect'}
+        </button>
+      ) : (
+        <button type="button" className="btn btn-warm" disabled={pending} onClick={() => run(connectQuoCalls)}>
+          {pending ? 'Connecting…' : 'Connect Quo'}
         </button>
       )}
       <Status state={state} />

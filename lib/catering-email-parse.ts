@@ -1,5 +1,5 @@
 import { normalizeEmail, normalizePhone } from '@/lib/catering-customers';
-import { locations } from '@/lib/site-data';
+import { brand, locations } from '@/lib/site-data';
 
 // Turning a Gmail API message into what email intake stores and reads. Pure
 // functions only, so they can be tested; the Gmail calls are in
@@ -217,7 +217,7 @@ export function contactsIn(
   opts: { to?: string | null; forwarded?: boolean; team?: TeamContacts } = {}
 ): { emails: string[]; phones: string[] } {
   const team = opts.team ?? { emails: new Set<string>(), phones: new Set<string>() };
-  const ourPhones = new Set([...locations.map((l) => l.phone), ...team.phones]);
+  const ourPhones = new Set([...locations.map((l) => l.phone), brand.cateringPhone, ...team.phones]);
   const usable = (e: string | null): e is string => Boolean(e && !isOwn(e) && !team.emails.has(e));
   const sender = normalizeEmail(fromEmail);
   const fromCustomer = usable(sender) && !opts.forwarded;

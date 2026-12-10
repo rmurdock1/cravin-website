@@ -11,7 +11,7 @@ import { isOutgoing } from '@/lib/catering-email-parse';
 export const dynamic = 'force-dynamic';
 
 const COLUMNS =
-  'id, status, received_at, from_name, from_email, forwarded_by, to_emails, subject, snippet, body_text, skip_reason, error, attempts, proposal, matched_customer_id, matched_lead_id, match_method, applied_lead_id';
+  'id, gmail_message_id, status, received_at, from_name, from_email, forwarded_by, to_emails, subject, snippet, body_text, skip_reason, error, attempts, proposal, matched_customer_id, matched_lead_id, match_method, applied_lead_id';
 
 interface LeadRow extends OrderChanges {
   id: string;
@@ -19,11 +19,13 @@ interface LeadRow extends OrderChanges {
 }
 
 type Email = InboxEmail & {
+  gmail_message_id: string;
   to_emails: string | null;
   proposal: EmailProposal | null;
   matched_customer_id: string | null;
   from_sweep?: boolean;
   auto_applied?: AutoAppliedInfo | null;
+  call_summary?: string | null;
 };
 
 const STATUS_TEXT: Record<string, string> = {
@@ -38,10 +40,20 @@ export default async function InboxEmailPage({ params }: { params: Promise<{ id:
   const { id } = await params;
   const { supabase, profile } = await requireCateringStaff();
 
-  const first = await supabase.from('catering_emails').select(`${COLUMNS}, from_sweep, auto_applied`).eq('id', id).maybeSingle();
-  const res = first.error ? await supabase.from('catering_emails').select(COLUMNS).eq('id', id).maybeSingle() : first;
-  const email = res.data as unknown as Email | null;
+  // Columns from migrations 0016 and 0017 are left out on databases that don't have them yet.
+  let email: Email | null = null;
+  let hasSweep = false;
+  for (const extra of [', from_sweep, auto_applied, call_phone, call_summary', ', from_sweep, auto_applied', '']) {
+    const res = await supabase.from('catering_emails').select(`${COLUMNS}${extra}`).eq('id', id).maybeSingle();
+    if (!res.error) {
+      email = res.data as unknown as Email | null;
+      hasSweep = extra !== '';
+      break;
+    }
+  }
   if (!email) notFound();
+  const isCall = email.gmail_message_id.startsWith('quo:');
+  const outgoing = isOutgoing(email.from_email, email.forwarded_by);
 
   const [{ data: customer }, { data: leads }, queue] = await Promise.all([
     email.matched_customer_id
@@ -61,7 +73,7 @@ export default async function InboxEmailPage({ params }: { params: Promise<{ id:
       .from('catering_emails')
       .select('id')
       .eq('status', 'proposed')
-      .order(first.error ? 'received_at' : 'from_sweep', { ascending: first.error ? false : true })
+      .order(hasSweep ? 'from_sweep' : 'received_at', { ascending: hasSweep })
       .order('received_at', { ascending: false })
       .limit(500),
   ]);
@@ -158,31 +170,52 @@ export default async function InboxEmailPage({ params }: { params: Promise<{ id:
 
         <aside className="admin-applicant-block catering-inbox-email" aria-label="The email">
           <h2>{email.subject || '(no subject)'}</h2>
-          <dl className="catering-inbox-meta">
-            <dt>From</dt>
-            <dd>
-              {email.from_name ? `${email.from_name} ` : ''}
-              {email.from_email ? `<${email.from_email}>` : ''}
-            </dd>
-            {email.forwarded_by && (
-              <>
-                <dt>Forwarded by</dt>
-                <dd>{email.forwarded_by}</dd>
-              </>
-            )}
-            {isOutgoing(email.from_email, email.forwarded_by) && (
-              <>
-                <dt>To</dt>
-                <dd>{email.to_emails}</dd>
-              </>
-            )}
-            <dt>{isOutgoing(email.from_email, email.forwarded_by) ? 'Sent' : 'Received'}</dt>
-            <dd>
-              {formatDateTime(email.received_at)}
-              {email.from_sweep ? ' (older email, from the sweep)' : ''}
-            </dd>
-          </dl>
-          <pre className="catering-inbox-body">{email.body_text || email.snippet || '(no text)'}</pre>
+          {isCall ? (
+            <>
+              <dl className="catering-inbox-meta">
+                <dt>{outgoing ? 'Called' : 'Caller'}</dt>
+                <dd>{outgoing ? email.to_emails : email.from_name}</dd>
+                <dt>Ended</dt>
+                <dd>{formatDateTime(email.received_at)}</dd>
+              </dl>
+              {email.call_summary && (
+                <>
+                  <h3 className="catering-subhead">Quo&apos;s summary</h3>
+                  <pre className="catering-inbox-body">{email.call_summary}</pre>
+                </>
+              )}
+              <h3 className="catering-subhead">Transcript</h3>
+              <pre className="catering-inbox-body">{email.body_text || '(no transcript)'}</pre>
+            </>
+          ) : (
+            <>
+              <dl className="catering-inbox-meta">
+                <dt>From</dt>
+                <dd>
+                  {email.from_name ? `${email.from_name} ` : ''}
+                  {email.from_email ? `<${email.from_email}>` : ''}
+                </dd>
+                {email.forwarded_by && (
+                  <>
+                    <dt>Forwarded by</dt>
+                    <dd>{email.forwarded_by}</dd>
+                  </>
+                )}
+                {isOutgoing(email.from_email, email.forwarded_by) && (
+                  <>
+                    <dt>To</dt>
+                    <dd>{email.to_emails}</dd>
+                  </>
+                )}
+                <dt>{isOutgoing(email.from_email, email.forwarded_by) ? 'Sent' : 'Received'}</dt>
+                <dd>
+                  {formatDateTime(email.received_at)}
+                  {email.from_sweep ? ' (older email, from the sweep)' : ''}
+                </dd>
+              </dl>
+              <pre className="catering-inbox-body">{email.body_text || email.snippet || '(no text)'}</pre>
+            </>
+          )}
         </aside>
       </div>
     </main>

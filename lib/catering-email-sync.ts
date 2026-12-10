@@ -338,15 +338,17 @@ async function teamContacts(db: SupabaseClient): Promise<TeamContacts> {
 /** The customer the sender's email or phone points to, and the orders Claude may pick from. */
 async function findCandidates(
   db: SupabaseClient,
-  row: { from_email: string | null; to_emails: string | null; forwarded_by: string | null },
+  row: { from_email: string | null; to_emails: string | null; forwarded_by: string | null; channel?: string; call_phone?: string | null },
   body: string,
   sweptOn: string | null = null
 ) {
-  const { emails, phones } = contactsIn(row.from_email, body, {
-    to: row.to_emails,
-    forwarded: Boolean(row.forwarded_by),
-    team: await teamContacts(db),
-  });
+  const team = await teamContacts(db);
+  // A call is matched by the other person's number only: what is said aloud is
+  // too rough to search.
+  const { emails, phones } =
+    row.channel === 'call'
+      ? { emails: [] as string[], phones: row.call_phone && !team.phones.has(row.call_phone) ? [row.call_phone] : [] }
+      : contactsIn(row.from_email, body, { to: row.to_emails, forwarded: Boolean(row.forwarded_by), team });
   const [byEmail, byPhone] = await Promise.all([
     emails.length ? db.from('catering_customers').select('id, full_name, company, email, phone').in('email', emails).limit(10) : { data: [] },
     phones.length ? db.from('catering_customers').select('id, full_name, company, email, phone').in('phone', phones).limit(10) : { data: [] },
@@ -421,9 +423,16 @@ interface EmailRow {
   subject: string | null;
   body_text: string | null;
   from_sweep?: boolean;
+  channel?: 'email' | 'call';
+  call_direction?: 'incoming' | 'outgoing' | null;
+  call_phone?: string | null;
+  call_duration?: number | null;
+  call_summary?: string | null;
 }
 
 const CLAIM_COLUMNS = 'id, attempts, received_at, from_email, from_name, forwarded_by, to_emails, subject, body_text';
+/** Added by migrations 0016 and 0017; older databases fall back to fewer columns. */
+const CLAIM_EXTRAS = ['from_sweep, channel, call_direction, call_phone, call_duration, call_summary', 'from_sweep', ''];
 
 /** Takes the oldest waiting email so no other worker reads it at the same time. */
 async function claimNext(db: SupabaseClient): Promise<EmailRow | null> {
@@ -437,12 +446,15 @@ async function claimNext(db: SupabaseClient): Promise<EmailRow | null> {
         .lt('attempts', MAX_ATTEMPTS)
         .or(`claimed_at.is.null,claimed_at.lt.${stale}`);
     // New mail first, then the sweep's older mail, each oldest first.
-    const first = await waiting(`${CLAIM_COLUMNS}, from_sweep`)
-      .order('from_sweep', { ascending: true })
-      .order('received_at', { ascending: true })
-      .limit(1);
-    // Before migration 0016 there is no from_sweep column.
-    const { data } = first.error ? await waiting(CLAIM_COLUMNS).order('received_at', { ascending: true }).limit(1) : first;
+    let data: unknown = null;
+    for (const extra of CLAIM_EXTRAS) {
+      const q = waiting(extra ? `${CLAIM_COLUMNS}, ${extra}` : CLAIM_COLUMNS);
+      const r = await (extra ? q.order('from_sweep', { ascending: true }) : q).order('received_at', { ascending: true }).limit(1);
+      if (!r.error) {
+        data = r.data;
+        break;
+      }
+    }
     const row = (data as EmailRow[] | null)?.[0];
     if (!row) return null;
     const { data: got } = await db
@@ -479,10 +491,19 @@ export async function processNextEmail(db: SupabaseClient): Promise<ProcessOutco
         body,
         attachments: [],
         outgoing: isOutgoing(row.from_email, row.forwarded_by),
+        call:
+          row.channel === 'call'
+            ? {
+                direction: row.call_direction ?? 'incoming',
+                phone: row.call_phone ?? null,
+                duration: row.call_duration ?? null,
+                quoSummary: row.call_summary ?? null,
+              }
+            : undefined,
       },
       found.candidates,
       found.knownCustomer,
-      row.from_sweep ? 'catering_email_sweep' : 'catering_email_intake'
+      row.from_sweep ? 'catering_email_sweep' : row.channel === 'call' ? 'catering_call_intake' : 'catering_email_intake'
     );
     const picked = found.candidates.find((c) => c.ref === proposal.lead_ref) ?? null;
     let status: 'proposed' | 'ignored' | 'applied' = proposal.about_catering ? 'proposed' : 'ignored';
@@ -495,7 +516,7 @@ export async function processNextEmail(db: SupabaseClient): Promise<ProcessOutco
       customerId = r.customerId;
       sweepFields = { auto_applied: r.auto, ...(r.status === 'applied' ? { applied_lead_id: r.leadId } : {}) };
     } else if (proposal.about_catering && picked) {
-      // New mail: a clear stage change on an order Claude is sure about happens now.
+      // New mail or a call: a clear stage change on an order Claude is sure about happens now.
       const r = await autoMoveStage(db, row, proposal, picked.lead_id);
       if (r) {
         status = r.status;
@@ -546,11 +567,13 @@ export async function runEmailIntake(budgetMs: number, opts: { fetch?: boolean; 
   const db = createAdminClient();
   try {
     const conn = await connection(db);
-    if (!conn?.gmail_enabled) return out;
-    if (opts.renew) await renewWatchIfDue(db, conn);
-    if (opts.fetch !== false) out.fetched = await fetchNewEmails(db);
-    const sweep = await sweepState(db);
-    if (sweep?.gmail_sweep_status === 'listing' && Date.now() < stopAt - 25_000) out.fetched += await listSweepPage(db, sweep);
+    // Calls from the catering line wait in the same queue, so they are read even when Gmail is off.
+    const sweep = conn?.gmail_enabled ? await sweepState(db) : null;
+    if (conn?.gmail_enabled) {
+      if (opts.renew) await renewWatchIfDue(db, conn);
+      if (opts.fetch !== false) out.fetched = await fetchNewEmails(db);
+      if (sweep?.gmail_sweep_status === 'listing' && Date.now() < stopAt - 25_000) out.fetched += await listSweepPage(db, sweep);
+    }
     // One Claude call takes a few seconds; leave room so the last one can finish.
     while (Date.now() < stopAt - 15_000) {
       const r = await processNextEmail(db);
@@ -570,7 +593,7 @@ export async function runEmailIntake(budgetMs: number, opts: { fetch?: boolean; 
       .in('status', ['pending', 'error'])
       .lt('attempts', MAX_ATTEMPTS)
       .or(`claimed_at.is.null,claimed_at.lt.${new Date(Date.now() - CLAIM_STALE_MS).toISOString()}`);
-    const after = await sweepState(db);
+    const after = conn?.gmail_enabled ? await sweepState(db) : null;
     if (after?.gmail_sweep_status === 'reading' && !(count ?? 0)) await finishSweepIfRead(db);
     out.remaining = (aiConfigured() && (count ?? 0) > 0) || after?.gmail_sweep_status === 'listing';
   } catch (e) {

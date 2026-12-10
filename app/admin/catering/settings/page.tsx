@@ -10,12 +10,15 @@ import { GMAIL_TOPIC, gmailPushUrl, sweepCounts, sweepState } from '@/lib/cateri
 import { createAdminClient } from '@/lib/supabase/admin';
 import { aiConfigured } from '@/lib/catering-email-ai';
 import { formatDateTime } from '@/lib/catering';
+import { getQuoConnection, quoConfigured } from '@/lib/quo';
+import { brand } from '@/lib/site-data';
 import {
   AddClosureForm,
   AddSuggestionButton,
   EmailIntakeButtons,
   SweepButtons,
   GoogleButtons,
+  QuoButtons,
   RemoveClosureButton,
   SampleEmailButton,
   SettingsForm,
@@ -55,6 +58,8 @@ export default async function CateringSettingsPage({ searchParams }: { searchPar
   const settings = parseSettings(rows);
   const admin = createAdminClient();
   const sweep = google?.gmail_enabled ? await sweepState(admin) : null;
+  const quo = await getQuoConnection(admin);
+  const quoReady = quoConfigured();
   const swept = sweep?.gmail_sweep_status ? await sweepCounts(admin) : null;
   const sweepRunning = sweep?.gmail_sweep_status === 'listing' || sweep?.gmail_sweep_status === 'reading';
   const migrated = (rows ?? []).some((r) => r.key === 'emails_enabled');
@@ -172,6 +177,24 @@ export default async function CateringSettingsPage({ searchParams }: { searchPar
           </details>
         </section>
       )}
+
+      <section className="admin-applicant-block" id="phone-calls">
+        <h2>Phone calls (Quo)</h2>
+        <p className="admin-hint">
+          Calls on the catering line, {brand.cateringPhoneFormatted}, are read by Claude once Quo has the transcript, usually a minute or
+          two after the call. They follow the same rules as email: a clear stage change (for example, a call with a new customer moves the
+          order to Contacted) happens on its own, and other changes wait in Catering &gt; Inbox. Calls are matched to customers by phone
+          number. Missed calls and calls without a transcript are not read.
+        </p>
+        <p className={`catering-status ${quo ? 'on' : 'off'}`}>
+          {quo ? `Connected since ${formatDateTime(quo.connected_at)}.` : 'Not connected. Calls are not read.'}
+          {quo?.last_event_at && ` Last call received ${formatDateTime(quo.last_event_at)}.`}
+          {!quoReady && ' QUO_API_KEY is not set in Netlify yet.'}
+        </p>
+        {quo?.last_error && quo.last_error_at && <p className="admin-error">Last problem ({formatDateTime(quo.last_error_at)}): {quo.last_error}</p>}
+        {!aiConfigured() && <p className="admin-error">ANTHROPIC_API_KEY_CATERING is not set in Netlify, so calls are saved but not read yet.</p>}
+        {quoReady && <QuoButtons connected={Boolean(quo)} />}
+      </section>
 
       <section className="admin-applicant-block">
         <h2>Closed days</h2>

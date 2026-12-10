@@ -10,6 +10,8 @@ import { applyEmail, reviewEmail, type ActionState } from '../actions';
 
 export interface InboxEmail {
   id: string;
+  gmail_message_id?: string;
+  call_phone?: string | null;
   status: string;
   received_at: string;
   from_name: string | null;
@@ -116,6 +118,7 @@ export function EmailCard({
   // An email only moves an order forward (or to Lost); hide a move that would pull it back.
   const stageAt = STAGE_PATH.indexOf(orderStage as (typeof STAGE_PATH)[number]);
   const p = proposal;
+  const isCall = Boolean(email.gmail_message_id?.startsWith('quo:'));
   const stageOffer =
     p?.stage && (p.stage === 'lost' ? orderStage !== 'lost' : stageAt >= 0 && STAGE_PATH.indexOf(p.stage) > stageAt) ? p.stage : null;
   const proposed = CHANGE_FIELDS.filter((f) => p && p.changes[f.key] !== null);
@@ -147,7 +150,7 @@ export function EmailCard({
         {p && <span className="catering-inbox-kind">{labelOf(EMAIL_KINDS, p.kind)}</span>}
         <h1 className="catering-inbox-headline">{p?.summary ?? email.subject ?? '(no subject)'}</h1>
         <p className="admin-hint">
-          {email.from_name || email.from_email} · {formatDateTime(email.received_at)}
+          {isCall ? email.subject : email.from_name || email.from_email} · {formatDateTime(email.received_at)}
           {email.forwarded_by ? ` · forwarded by ${email.forwarded_by}` : ''}
         </p>
         {autoNote && <p className="admin-hint">{autoNote} The rest needs your review.</p>}
@@ -200,11 +203,11 @@ export function EmailCard({
             </label>
             <label>
               Email
-              <input name="cust_email" type="email" defaultValue={p?.customer.email ?? email.from_email ?? ''} maxLength={254} />
+              <input name="cust_email" type="email" defaultValue={p?.customer.email ?? (isCall ? '' : email.from_email ?? '')} maxLength={254} />
             </label>
             <label>
               Phone
-              <input name="cust_phone" defaultValue={p?.customer.phone ?? ''} maxLength={40} />
+              <input name="cust_phone" defaultValue={p?.customer.phone ?? email.call_phone ?? ''} maxLength={40} />
             </label>
             <label>
               Company
