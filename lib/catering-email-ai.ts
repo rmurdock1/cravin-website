@@ -44,7 +44,7 @@ Details:
 - summary: one short plain sentence a busy manager can act on, for example "Maria at Acme wants lunch for 40 at White Plains on Dec 12." Do not use em dashes.
 - stage: where this email puts the order, following the stage description. Judge only from this email and its quoted thread. stage_reason says what shows it in a few plain words.
 - note: menu choices, dietary needs, delivery address or payment details worth keeping on the order. Keep it short.
-- documents: list the attachments that are this customer's invoice or quote, filled-in order form, payment receipt, or tax-exempt certificate, judged from the file name and what the email says about it (for example "attached is the revised invoice"). They are saved to the customer's file. Leave out signature logos, menus, flyers and photos, and anything you are unsure of.
+- documents: list the attachments that are this customer's invoice or quote, filled-in order form, payment receipt, tax-exempt certificate, or a sign Cravin made for their event, judged from the file name and what the email says about it (for example "attached is the revised invoice"). They are saved to the customer's file. Leave out signature logos, menus, general flyers and food photos, and anything you are unsure of.
 
 Phone calls:
 - Some items are not emails but transcripts of calls on Cravin's catering phone line, written by speech recognition. Lines starting "Cravin:" are staff; "Customer:" is the other person. Treat a call like an email: the same fields, the same matching and stage rules.

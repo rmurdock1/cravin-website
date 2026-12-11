@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { pageOpenGraph } from '@/lib/seo';
 import Image from 'next/image';
 import Link from 'next/link';
-import { locations, socialLinks } from '@/lib/site-data';
+import { brand, locations, socialLinks } from '@/lib/site-data';
 import { storefrontPhotos } from '@/lib/images';
 import { ContactForm } from '@/components/forms/ContactForm';
 
@@ -39,7 +39,8 @@ export default function ContactPage() {
                 <p>
                   Ossining: <a href={`tel:${locations[0].phone}`}>{locations[0].phoneFormatted}</a><br />
                   White Plains: <a href={`tel:${locations[1].phone}`}>{locations[1].phoneFormatted}</a><br />
-                  Mount Vernon: <a href={`tel:${locations[2].phone}`}>{locations[2].phoneFormatted}</a>
+                  Mount Vernon: <a href={`tel:${locations[2].phone}`}>{locations[2].phoneFormatted}</a><br />
+                  Catering (call or text): <a href={`tel:${brand.cateringPhone}`}>{brand.cateringPhoneFormatted}</a>
                 </p>
               </div>
 

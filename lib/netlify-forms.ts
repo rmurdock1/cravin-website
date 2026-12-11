@@ -1,6 +1,7 @@
 import type { FormEvent } from 'react';
 import { stashFormConversion, getLeadAttribution } from '@/lib/analytics';
 import { MAX_RESUME_BYTES } from '@/lib/applicants-data';
+import { brand, locations } from '@/lib/site-data';
 
 /**
  * Submits a Netlify form via fetch instead of a full-page POST.
@@ -38,7 +39,8 @@ function postToNetlify(formData: FormData) {
  *  to /success — or restore the button and explain on failure. */
 async function submitWith(
   e: FormEvent<HTMLFormElement>,
-  send: (formData: FormData) => Promise<boolean>
+  send: (formData: FormData) => Promise<boolean>,
+  phone: string = locations[0].phoneFormatted
 ) {
   e.preventDefault();
   const form = e.currentTarget;
@@ -68,7 +70,7 @@ async function submitWith(
       btn.textContent = originalLabel;
     }
     alert(
-      'Sorry — something went wrong submitting the form. Please call us at (914) 432-7776 or email catering@cravinjc.com.'
+      `Sorry, something went wrong submitting the form. Please call us at ${phone} or email catering@cravinjc.com.`
     );
   }
 }
@@ -119,5 +121,5 @@ export function submitCateringRequest(e: FormEvent<HTMLFormElement>) {
       postToNetlify(formData),
     ]);
     return results.some((r) => r.status === 'fulfilled' && r.value.ok);
-  });
+  }, brand.cateringPhoneFormatted);
 }
