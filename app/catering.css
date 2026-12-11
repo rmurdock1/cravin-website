@@ -155,7 +155,7 @@
   font-family: 'DM Serif Display', serif;
   font-size: 20px;
   font-weight: 400;
-  color: var(--warm);
+  color: var(--warm-text);
 }
 
 .catering-menu-item .price-value.na {
@@ -180,7 +180,7 @@
   font-family: 'DM Serif Display', serif;
   font-size: 20px;
   font-weight: 400;
-  color: var(--warm);
+  color: var(--warm-text);
 }
 
 /* Order section */
@@ -328,7 +328,7 @@
   font-family: 'DM Serif Display', Georgia, serif;
   font-size: 18px;
   font-weight: 400;
-  color: var(--warm);
+  color: var(--warm-text);
 }
 .pan-size-guide-divider {
   width: 1px;
@@ -357,7 +357,7 @@
   margin-bottom: 12px;
 }
 .contact-strip-row a {
-  color: var(--warm);
+  color: var(--warm-text);
   font-weight: 600;
   font-size: 15px;
   text-decoration: none;
@@ -470,7 +470,7 @@
   font-family: 'DM Sans', sans-serif;
   border: 1.5px solid var(--warm);
   background: transparent;
-  color: var(--warm);
+  color: var(--warm-text);
 }
 .btn-add-to-cart:hover { background: var(--warm); color: #111110; }
 .btn-add-to-cart.added {
@@ -545,7 +545,7 @@
   transition: all 0.2s;
   font-family: 'DM Sans', sans-serif;
 }
-.qty-btn:hover { border-color: var(--warm); color: var(--warm); }
+.qty-btn:hover { border-color: var(--warm); color: var(--warm-text); }
 .qty-value {
   font-size: 15px;
   font-weight: 600;
@@ -651,7 +651,7 @@
 .cart-item-price {
   font-family: 'DM Serif Display', serif;
   font-size: 16px;
-  color: var(--warm);
+  color: var(--warm-text);
   flex-shrink: 0;
   min-width: 70px;
   text-align: right;
@@ -681,7 +681,7 @@
 .cart-total-value {
   font-family: 'DM Serif Display', serif;
   font-size: 22px;
-  color: var(--warm);
+  color: var(--warm-text);
 }
 .cart-note {
   font-size: 12px;
@@ -734,13 +734,13 @@
    LIGHT MODE OVERRIDES
    ============================== */
 [data-theme="light"] .catering-menu-item { box-shadow: 0 1px 3px rgba(0,0,0,0.04); }
-[data-theme="light"] .catering-menu-item .price-value { color: #9A7228; }
+[data-theme="light"] .catering-menu-item .price-value { color: #7A5A1E; }
 [data-theme="light"] .hero-path-card { box-shadow: 0 1px 3px rgba(0,0,0,0.04); }
 [data-theme="light"] .cart-item-badge { box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
 [data-theme="light"] .cart-toast { box-shadow: 0 4px 20px rgba(0,0,0,0.15); }
 [data-theme="light"] .cart-summary { background: #f0ede7; }
-[data-theme="light"] .cart-item-price { color: #9A7228; }
-[data-theme="light"] .cart-total-value { color: #9A7228; }
+[data-theme="light"] .cart-item-price { color: #7A5A1E; }
+[data-theme="light"] .cart-total-value { color: #7A5A1E; }
 [data-theme="light"] .catering-menu-item.in-cart { background: rgba(212,160,74,0.06); }
 [data-theme="light"] .floating-cart-pill { box-shadow: 0 4px 20px rgba(0,0,0,0.15); }
 [data-theme="light"] .cart-badge { background: #1a1918; }
