@@ -1,3 +1,7 @@
+import { cateringServiceAreas, CATERING_MIN_NOTICE_BUSINESS_DAYS, formatDollars } from '@/lib/catering-policy';
+
+const [westchester, nyc] = cateringServiceAreas;
+
 // Shared FAQ content — consumed by both the visible on-page FAQ sections and
 // the FAQPage JSON-LD. Answers are plain text (no HTML) so they serialize
 // cleanly into structured data and read well when cited by AI answer engines.
@@ -22,7 +26,7 @@ export const cateringFaqs: FaqItem[] = [
   {
     question: 'How far in advance should I book catering?',
     answer:
-      'We recommend booking at least 3 to 5 business days ahead so we can confirm your menu and headcount. For large events (100+ guests) or holidays, a week or more is ideal. Rush requests are sometimes possible — call the shop to check availability.',
+      `We need at least ${CATERING_MIN_NOTICE_BUSINESS_DAYS} business day of notice for any catering order. For large events (100+ guests), weddings or holidays, booking a week or more ahead is best so we can lock in your menu and headcount.`,
   },
   {
     question: 'What types of events do you cater?',
@@ -37,7 +41,12 @@ export const cateringFaqs: FaqItem[] = [
   {
     question: 'What areas do you serve for catering and delivery?',
     answer:
-      'We serve Westchester County, NY — including Ossining, White Plains, Mount Vernon, and surrounding towns. Delivery for catering is arranged directly; everyday delivery is available through Uber Eats.',
+      `We cater across Westchester County, NY (including Ossining, White Plains, and Mount Vernon) and the New York City area. Catering delivery is arranged directly with us; everyday delivery is available through Uber Eats.`,
+  },
+  {
+    question: 'Is there a minimum order for catering?',
+    answer:
+      `Delivered catering orders have a minimum of ${formatDollars(westchester.deliveryMinimum)} in Westchester County and ${formatDollars(nyc.deliveryMinimum)} for the New York City area, before tax and delivery. Pickup orders from any of our three locations have no minimum.`,
   },
   {
     question: 'How do I place a catering order?',

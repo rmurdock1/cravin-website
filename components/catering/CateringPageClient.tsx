@@ -7,6 +7,7 @@ import { brand, locations } from '@/lib/site-data';
 import { useCateringCart, formatCurrency, sizeLabel, type CartItem } from '@/hooks/useCateringCart';
 import { PhoneInput } from '@/components/forms/PhoneInput';
 import { submitCateringRequest } from '@/lib/netlify-forms';
+import { CateringEssentials } from '@/components/catering/CateringEssentials';
 import '@/app/catering.css';
 
 // ==============================
@@ -336,6 +337,8 @@ export function CateringPageClient() {
               <span className="pan-size-guide-serves">Feeds 40–50</span>
             </div>
           </div>
+
+          <CateringEssentials />
 
         </div>
 
