@@ -1,12 +1,8 @@
-// Catering terms shown on /catering (the "Good to Know" cards), in the catering
+// Catering terms shown on /catering (the quick-facts strip and the Catering Details section), in the catering
 // FAQs and in the catering JSON-LD. One place to change them.
 //
-// Minimums were set 2026-12-11 as defaults (RPM had none and asked for a
-// recommendation). They are sized from our own pan prices: the smallest
-// sensible Westchester spread, one half-pan entrée plus two half-pan sides for
-// 10-15 guests, comes to about $190-$290, so $200 lets a small office lunch
-// through while covering a driver. NYC runs are longer (tolls, traffic,
-// 1-2 hours each way), so its minimum is set at 2.5x. Change the numbers here.
+// Delivery minimum: $300 for both Westchester and NYC, confirmed by the
+// catering manager on 2026-12-11. Pickup has no minimum. Change the numbers here.
 
 export const CATERING_MIN_NOTICE_BUSINESS_DAYS = 1;
 
@@ -22,13 +18,13 @@ export const cateringServiceAreas: CateringServiceArea[] = [
   {
     id: 'westchester',
     name: 'Westchester County, NY',
-    deliveryMinimum: 200,
+    deliveryMinimum: 300,
     note: 'Ossining, White Plains, Mount Vernon and towns across the county',
   },
   {
     id: 'nyc',
     name: 'New York City',
-    deliveryMinimum: 500,
+    deliveryMinimum: 300,
     note: 'The Bronx, Manhattan and the rest of the NYC area',
   },
 ];
@@ -39,3 +35,10 @@ export const PAN_SIZES = {
 } as const;
 
 export const formatDollars = (n: number) => `$${n.toLocaleString('en-US')}`;
+
+/** The delivery minimum when every area shares one (true today). */
+export const DELIVERY_MINIMUM = cateringServiceAreas.every(
+  (a) => a.deliveryMinimum === cateringServiceAreas[0].deliveryMinimum
+)
+  ? cateringServiceAreas[0].deliveryMinimum
+  : null;

@@ -298,45 +298,6 @@
 }
 
 /* ==============================
-   PAN SIZE SERVING GUIDE
-   ============================== */
-.pan-size-guide {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 24px;
-  margin: 24px auto 32px;
-  padding: 16px 32px;
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-left: 3px solid var(--warm);
-  border-radius: 10px;
-  max-width: 460px;
-}
-.pan-size-guide-item { text-align: center; }
-.pan-size-guide-label {
-  display: block;
-  font-family: 'DM Sans', sans-serif;
-  font-size: 10px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--text-dim);
-  margin-bottom: 4px;
-}
-.pan-size-guide-serves {
-  font-family: 'DM Serif Display', Georgia, serif;
-  font-size: 18px;
-  font-weight: 400;
-  color: var(--warm-text);
-}
-.pan-size-guide-divider {
-  width: 1px;
-  height: 36px;
-  background: var(--border);
-}
-
-/* ==============================
    CONTACT STRIP
    ============================== */
 .catering-contact-strip {
@@ -827,21 +788,44 @@
 }
 
 /* ==============================
-   GOOD TO KNOW (pan sizes, notice, delivery minimums, pickup)
+   CATERING QUICK FACTS (one strip above the menu)
    ============================== */
-.catering-essentials { max-width: 960px; margin: 0 auto 40px; }
-.catering-essentials-title { text-align: center; font-size: 22px; margin-bottom: 16px; }
-.catering-essentials-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin: 0; }
-.catering-essential {
-  background: var(--bg-card);
-  border: 1px solid var(--border);
+.catering-quickfacts {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 20px;
+  max-width: 960px; margin: 20px auto 28px; padding: 14px 20px;
+  background: var(--bg-card); border: 1px solid var(--border); border-left: 3px solid var(--warm);
   border-radius: 10px;
-  padding: 18px 18px 16px;
 }
-.catering-essential dt {
-  font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
-  color: var(--warm-text); margin-bottom: 8px;
+.catering-quickfacts ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 22px; }
+.catering-quickfacts li { font-size: 14px; color: var(--text-muted); white-space: nowrap; }
+.catering-quickfacts li strong { color: var(--text); font-weight: 600; }
+.catering-quickfacts-link { font-size: 14px; font-weight: 600; color: var(--warm-text); white-space: nowrap; display: inline-flex; align-items: center; min-height: 44px; }
+.catering-quickfacts-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.hero-details-link { color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+@media (max-width: 640px) {
+  .catering-quickfacts { flex-direction: column; padding: 14px 16px 6px; }
+  .catering-quickfacts ul { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; width: 100%; }
+  .catering-quickfacts li { white-space: normal; font-size: 13px; text-align: center; }
 }
-.catering-essential dd { margin: 0; font-size: 14px; line-height: 1.6; color: var(--text-muted); }
-@media (max-width: 900px) { .catering-essentials-grid { grid-template-columns: repeat(2, 1fr); } }
-@media (max-width: 480px) { .catering-essentials-grid { grid-template-columns: 1fr; } }
+
+/* ==============================
+   CATERING DETAILS (facts + FAQ in one section)
+   ============================== */
+.catering-details { padding: 80px 0; background: var(--bg-elevated); }
+.catering-details .section-header { text-align: center; margin-bottom: 36px; }
+.catering-details-grid { display: grid; grid-template-columns: minmax(260px, 1fr) 2fr; gap: 32px; align-items: start; max-width: 1080px; margin: 0 auto; }
+.catering-facts { margin: 0; display: grid; gap: 10px; position: sticky; top: 140px; }
+.catering-fact { background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+.catering-fact dt { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--warm-text); margin-bottom: 4px; }
+.catering-fact dd { margin: 0; font-size: 14px; line-height: 1.55; color: var(--text-muted); }
+.faq-bare-heading { font-size: 22px; margin-bottom: 14px; }
+.catering-details-faq .faq-list { margin-top: 0; }
+@media (max-width: 900px) {
+  .catering-details { padding: 56px 0; }
+  .catering-details-grid { grid-template-columns: 1fr; gap: 28px; }
+  .catering-facts { position: static; grid-template-columns: 1fr 1fr; }
+  .catering-fact:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+@media (max-width: 480px) {
+  .catering-facts { grid-template-columns: 1fr; }
+}

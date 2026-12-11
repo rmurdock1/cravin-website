@@ -1,13 +1,13 @@
 'use client';
 
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, type ReactNode } from 'react';
 import Link from 'next/link';
 import { cateringCategories, cateringItems, type CateringItem, formatPrice } from '@/lib/catering-data';
 import { brand, locations } from '@/lib/site-data';
 import { useCateringCart, formatCurrency, sizeLabel, type CartItem } from '@/hooks/useCateringCart';
 import { PhoneInput } from '@/components/forms/PhoneInput';
 import { submitCateringRequest } from '@/lib/netlify-forms';
-import { CateringEssentials } from '@/components/catering/CateringEssentials';
+import { CateringQuickFacts } from '@/components/catering/CateringDetails';
 import '@/app/catering.css';
 
 // ==============================
@@ -191,7 +191,7 @@ function CateringMenuItem({
 // ==============================
 // MAIN CATERING PAGE CLIENT
 // ==============================
-export function CateringPageClient() {
+export function CateringPageClient({ details }: { details?: ReactNode }) {
   const {
     cart, addItem, removeItem, updateQty, getTotal, getItemCount,
     serializeForForm, getItemQuantities, formatCurrency, loaded,
@@ -262,7 +262,10 @@ export function CateringPageClient() {
       <section className="page-hero" id="main-content">
         <div className="container">
           <h1>Catering</h1>
-          <p className="page-hero-subtitle">Authentic Jamaican flavors for your next event. Half pans serve 10–15, full pans serve 40–50. Custom menus for up to 500 guests.</p>
+          <p className="page-hero-subtitle">
+            Authentic Jamaican catering for 10 to 500 guests across Westchester and New York City.{' '}
+            <a href="#catering-details" className="hero-details-link">Pan sizes, minimums &amp; FAQ</a>
+          </p>
           <div className="hero-paths">
             <div className="hero-path-card">
               <div className="path-icon" aria-hidden="true">&#128722;</div>
@@ -321,24 +324,13 @@ export function CateringPageClient() {
         <div className="container">
           <div className="section-header">
             <span className="section-label">Our Catering Menu</span>
-            <h2 className="section-title">Pan Sizes &amp; Pricing</h2>
-            <p className="section-subtitle">Choose your pan size to match your guest count. Half pans and full pans available across our full menu.</p>
+            <h2 className="section-title">Menu &amp; Pricing</h2>
+            <p className="section-subtitle">Pick dishes and pan sizes, then send the order for a quote.</p>
           </div>
 
-          {/* Pan Size Guide */}
-          <div className="pan-size-guide">
-            <div className="pan-size-guide-item">
-              <span className="pan-size-guide-label">Half Pan</span>
-              <span className="pan-size-guide-serves">Feeds 10–15</span>
-            </div>
-            <div className="pan-size-guide-divider" aria-hidden="true"></div>
-            <div className="pan-size-guide-item">
-              <span className="pan-size-guide-label">Full Pan</span>
-              <span className="pan-size-guide-serves">Feeds 40–50</span>
-            </div>
-          </div>
-
-          <CateringEssentials />
+          {/* The numbers people need while choosing pans, in one line. Full
+              details and the FAQ are in the Catering Details section. */}
+          <CateringQuickFacts />
 
         </div>
 
@@ -593,6 +585,8 @@ export function CateringPageClient() {
           </div>
         </div>
       </section>
+
+      {details}
 
       {/* TESTIMONIALS */}
       <section className="testimonials">

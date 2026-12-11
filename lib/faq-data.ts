@@ -46,7 +46,9 @@ export const cateringFaqs: FaqItem[] = [
   {
     question: 'Is there a minimum order for catering?',
     answer:
-      `Delivered catering orders have a minimum of ${formatDollars(westchester.deliveryMinimum)} in Westchester County and ${formatDollars(nyc.deliveryMinimum)} for the New York City area, before tax and delivery. Pickup orders from any of our three locations have no minimum.`,
+      westchester.deliveryMinimum === nyc.deliveryMinimum
+        ? `Delivered catering orders have a ${formatDollars(westchester.deliveryMinimum)} minimum, before tax and delivery, anywhere we deliver in Westchester County or the New York City area. Pickup orders from any of our three locations have no minimum.`
+        : `Delivered catering orders have a minimum of ${formatDollars(westchester.deliveryMinimum)} in Westchester County and ${formatDollars(nyc.deliveryMinimum)} for the New York City area, before tax and delivery. Pickup orders from any of our three locations have no minimum.`,
   },
   {
     question: 'How do I place a catering order?',
