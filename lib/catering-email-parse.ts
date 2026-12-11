@@ -9,6 +9,8 @@ export const CATERING_MAILBOX = 'catering@cravinjc.com';
 export const OWN_DOMAIN = 'cravinjc.com';
 /** Stored per email (staff read it on the Inbox page). */
 export const BODY_STORE_CHARS = 20_000;
+/** Set on every email the website sends (lib/mail.ts), so intake can tell them apart. */
+export const TOOL_HEADER = 'X-Cravin-Catering-Tool';
 
 export interface GmailHeader {
   name: string;
@@ -129,6 +131,12 @@ export interface ParsedEmail {
   skip_reason: string | null;
 }
 
+/** Sent by the website (lib/mail.ts) rather than by a person. */
+export function sentByTool(h: GmailHeader[] | undefined): boolean {
+  if (header(h, TOOL_HEADER)) return true;
+  return /@[\w.-]*amazonses\.com>?\s*$/i.test(header(h, 'Message-ID') ?? '');
+}
+
 /** Skips that need no AI: promotions, our own system emails, bounces and copies
  *  of website forms (those leads are already in the tool). */
 export function skipReason(m: GmailMessage, fromEmail: string | null, forwardedBy: string | null, sweep = false): string | null {
@@ -140,8 +148,11 @@ export function skipReason(m: GmailMessage, fromEmail: string | null, forwardedB
   if (!sweep && !labels.includes('INBOX') && !sentByStaff) return 'Not in the inbox';
   if (labels.includes('DRAFT')) return 'Draft';
   if (labels.includes('CATEGORY_PROMOTIONS') || labels.includes('CATEGORY_SOCIAL')) return 'Promotions or social';
-  // Copies of the tool's own emails (alerts, auto-replies) arrive in the inbox without SENT.
-  if (fromEmail === CATERING_MAILBOX && !forwardedBy && !sentByStaff) return 'Sent by the catering tool';
+  // The tool's own emails (alerts, reminders, auto-replies to customers) go out
+  // through Resend (Amazon SES) from catering@, and Gmail files them under SENT
+  // as well, so SENT alone does not mean staff wrote it. Mail staff send from
+  // Gmail has a Gmail Message-ID instead.
+  if (fromEmail === CATERING_MAILBOX && (sentByTool(h) || (!forwardedBy && !sentByStaff))) return 'Sent by the catering tool';
   if (fromEmail && /^(mailer-daemon|postmaster)@/.test(fromEmail)) return 'Bounce';
   const auto = header(h, 'Auto-Submitted');
   if (auto && auto.toLowerCase() !== 'no') return 'Automatic reply';

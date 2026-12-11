@@ -61,6 +61,10 @@ export interface EmailProposal {
 }
 
 const nullableString = (description: string) => ({ type: ['string', 'null'], description });
+/** A free-text field where an empty string means "nothing". Claude's structured
+ *  output allows at most 16 nullable (union-typed) fields per schema, so plain
+ *  notes use this instead; cleanProposal turns "" into null. */
+const optionalText = (description: string) => ({ type: 'string', description: `${description}. Empty string if none.` });
 
 /** JSON schema for Claude's structured output. Mirrors EmailProposal. */
 export const PROPOSAL_SCHEMA = {
@@ -85,8 +89,8 @@ export const PROPOSAL_SCHEMA = {
       required: ['full_name', 'email', 'phone', 'company'],
     },
     lead_ref: nullableString('Ref of the existing order this email is about (for example "O3"), or null if none fits'),
-    match_confidence: { anyOf: [{ type: 'string', enum: ['high', 'medium', 'low'] }, { type: 'null' }] },
-    match_reason: nullableString('Why that order, in a few words (for example "same email and event date")'),
+    match_confidence: { type: 'string', enum: ['high', 'medium', 'low', 'none'], description: 'How sure the order match is; "none" when lead_ref is null' },
+    match_reason: optionalText('Why that order, in a few words (for example "same email and event date")'),
     changes: {
       type: 'object',
       additionalProperties: false,
@@ -109,12 +113,12 @@ export const PROPOSAL_SCHEMA = {
       description:
         'Where this email puts the order. "contacted": Cravin staff wrote to the customer about it (an email sent by Cravin, or a customer reply quoting one). "quoted": Cravin sent a price, quote or invoice for it. "confirmed": the customer clearly books, approves the quote or invoice, or pays. "completed": the event has happened (for example a thank-you after it). "lost": the customer clearly cancels. Otherwise null.',
     },
-    stage_reason: nullableString('If stage is set: what in the email shows it, a few plain words, for example "Golda sent the menu and price list"'),
+    stage_reason: optionalText('If stage is set: what in the email shows it, a few plain words, for example "Golda sent the menu and price list"'),
     quote_amount: {
       type: ['number', 'null'],
       description: 'If Cravin states a total price for the order in this email, that total in US dollars (with tax if stated). Otherwise null.',
     },
-    note: nullableString('Anything else staff should know for the order (menu choices, dietary needs, delivery address, payment), short'),
+    note: optionalText('Anything else staff should know for the order (menu choices, dietary needs, delivery address, payment), short'),
   },
   required: ['about_catering', 'kind', 'summary', 'customer', 'lead_ref', 'match_confidence', 'match_reason', 'changes', 'stage', 'stage_reason', 'quote_amount', 'note'],
 };
