@@ -3,6 +3,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { GMAIL_SCOPE, GOOGLE_CONNECTION_ID, gmailRequest, type GoogleResult } from '@/lib/google';
 import { parseGmailMessage, contactsIn, isOutgoing, type GmailMessage, type TeamContacts } from '@/lib/catering-email-parse';
 import { autoMoveStage } from '@/lib/catering-email-stage';
+import { attachmentNamesFromBody, saveEmailDocuments } from '@/lib/catering-email-documents';
 import { normalizeEmail, normalizePhone } from '@/lib/catering-customers';
 import { aiConfigured, proposeForEmail, type CandidateOrder } from '@/lib/catering-email-ai';
 import { addDays, nyParts } from '@/lib/business-days';
@@ -414,6 +415,7 @@ async function findCandidates(
 
 interface EmailRow {
   id: string;
+  gmail_message_id: string;
   attempts: number;
   received_at: string;
   from_email: string | null;
@@ -430,7 +432,7 @@ interface EmailRow {
   call_summary?: string | null;
 }
 
-const CLAIM_COLUMNS = 'id, attempts, received_at, from_email, from_name, forwarded_by, to_emails, subject, body_text';
+const CLAIM_COLUMNS = 'id, gmail_message_id, attempts, received_at, from_email, from_name, forwarded_by, to_emails, subject, body_text';
 /** Added by migrations 0016 and 0017; older databases fall back to fewer columns. */
 const CLAIM_EXTRAS = ['from_sweep, channel, call_direction, call_phone, call_duration, call_summary', 'from_sweep', ''];
 
@@ -489,7 +491,7 @@ export async function processNextEmail(db: SupabaseClient): Promise<ProcessOutco
         to: row.to_emails,
         subject: row.subject,
         body,
-        attachments: [],
+        attachments: attachmentNamesFromBody(body),
         outgoing: isOutgoing(row.from_email, row.forwarded_by),
         call:
           row.channel === 'call'
@@ -521,6 +523,16 @@ export async function processNextEmail(db: SupabaseClient): Promise<ProcessOutco
       if (r) {
         status = r.status;
         sweepFields = { auto_applied: r.auto, ...(r.status === 'applied' ? { applied_lead_id: picked.lead_id } : {}) };
+      }
+    }
+    if (proposal.about_catering && customerId && proposal.documents?.length) {
+      // Invoices and order forms go to the customer's file now. A failure here
+      // must not make Claude read the email again, so it is only logged.
+      try {
+        const leadId = picked && proposal.match_confidence === 'high' ? picked.lead_id : null;
+        await saveEmailDocuments(db, row, proposal.documents, customerId, leadId);
+      } catch (e) {
+        console.error('email intake: saving attachments failed', row.id, e instanceof Error ? e.message : e);
       }
     }
     await db
