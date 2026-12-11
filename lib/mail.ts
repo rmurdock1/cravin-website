@@ -43,6 +43,8 @@ export async function sendMail(msg: MailMessage): Promise<MailResult> {
     text: msg.text,
     html: msg.html,
     ...(msg.replyTo ? { reply_to: msg.replyTo } : {}),
+    // Lets email intake skip the copies Gmail keeps of these (lib/catering-email-parse.ts).
+    headers: { 'X-Cravin-Catering-Tool': '1' },
   });
 
   let lastError = 'unknown error';

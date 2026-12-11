@@ -9,7 +9,7 @@ import {
   parseGmailMessage,
   type GmailMessage,
 } from './catering-email-parse';
-import { changedFields, cleanProposal, describeAutoApplied, planOrderFill, planStageMove, type EmailProposal } from './catering-email-proposal';
+import { changedFields, cleanProposal, describeAutoApplied, planOrderFill, planStageMove, PROPOSAL_SCHEMA, type EmailProposal } from './catering-email-proposal';
 
 const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_');
 
@@ -245,4 +245,38 @@ test('describeAutoApplied mentions an automatic stage move', () => {
     describeAutoApplied({ lead_id: 'x', stage: { from: 'new', to: 'contacted' } }),
     'Moved the order from New to Contacted automatically. Filled in automatically: a note on the order.'
   );
+});
+
+test('the proposal schema stays within Claude\'s limit of 16 nullable fields', () => {
+  let unions = 0;
+  const walk = (node: unknown) => {
+    if (!node || typeof node !== 'object') return;
+    const n = node as Record<string, unknown>;
+    if (Array.isArray(n.type) || Array.isArray(n.anyOf)) unions++;
+    for (const v of Object.values(n)) if (v && typeof v === 'object') walk(v);
+  };
+  walk(PROPOSAL_SCHEMA);
+  assert.ok(unions <= 16, `${unions} nullable fields`);
+});
+
+test('emails the website sent are skipped even though Gmail files them under Sent', () => {
+  const ses = { name: 'Message-ID', value: '<010001a262d506c0-1f8b1750@email.amazonses.com>' };
+  const reminder = parseGmailMessage(
+    message({ from: 'Cravin Catering <catering@cravinjc.com>', body: 'Second reminder', labels: ['SENT', 'INBOX'], headers: [ses] })
+  );
+  assert.equal(reminder.skip_reason, 'Sent by the catering tool');
+  const marked = parseGmailMessage(
+    message({ from: 'catering@cravinjc.com', body: 'We got your request', labels: ['SENT'], headers: [{ name: 'X-Cravin-Catering-Tool', value: '1' }] })
+  );
+  assert.equal(marked.skip_reason, 'Sent by the catering tool');
+  // Golda replying from Gmail is read.
+  const reply = parseGmailMessage(
+    message({
+      from: 'Cravin Catering <catering@cravinjc.com>',
+      body: 'Hi Arlyn, a medium pan feeds about 15.',
+      labels: ['SENT'],
+      headers: [{ name: 'Message-ID', value: '<CAF1abc@mail.gmail.com>' }],
+    })
+  );
+  assert.equal(reply.skip_reason, null);
 });
