@@ -66,8 +66,8 @@ export function CateringDetails({ faq }: { faq: ReactNode }) {
     <section className="catering-details" id="catering-details" aria-labelledby="catering-details-heading">
       <div className="container">
         <div className="section-header">
-          <span className="section-label">Before You Book</span>
-          <h2 id="catering-details-heading" className="section-title">Catering Details</h2>
+          <span className="section-label">Good to Know</span>
+          <h2 id="catering-details-heading" className="section-title">Catering Details &amp; FAQ</h2>
         </div>
         <div className="catering-details-grid">
           <dl className="catering-facts">

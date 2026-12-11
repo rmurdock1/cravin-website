@@ -811,7 +811,15 @@
 /* ==============================
    CATERING DETAILS (facts + FAQ in one section)
    ============================== */
-.catering-details { padding: 80px 0; background: var(--bg-elevated); }
+/* Warm-tinted band so it reads as its own block between the form
+   (--bg-elevated) and the reviews (--bg). */
+.catering-details {
+  padding: 80px 0;
+  background: #2A2419;
+  border-top: 1px solid rgba(212,160,74,0.2);
+  border-bottom: 1px solid rgba(212,160,74,0.2);
+}
+[data-theme="light"] .catering-details { background: #F4ECDF; border-color: rgba(154,114,40,0.2); }
 .catering-details .section-header { text-align: center; margin-bottom: 36px; }
 .catering-details-grid { max-width: 1080px; margin: 0 auto; }
 /* Facts in a row above the FAQ (no sticky column). */
