@@ -137,7 +137,7 @@ export function getCateringJsonLd() {
     '@context': 'https://schema.org',
     '@type': 'FoodEstablishment',
     name: `${brand.name} Catering`,
-    description: 'Jamaican catering for corporate events, weddings, birthdays. 10 to 500 guests. Rated 4.9/5 on ezCater.',
+    description: 'Jamaican catering for corporate events, weddings, birthdays. 10 to 500 guests across Westchester County and New York City. Rated 4.9/5 on ezCater.',
     image: `${brand.domain}/img/jerk-chicken-plate.jpg`,
     url: `${brand.domain}/catering`,
     telephone: schemaPhone(locations[0].phone),
@@ -154,6 +154,7 @@ export function getCateringJsonLd() {
     },
     areaServed: [
       { '@type': 'AdministrativeArea', name: 'Westchester County, NY' },
+      { '@type': 'City', name: 'New York, NY' },
       ...locations.map((loc) => ({ '@type': 'City', name: loc.city })),
     ],
     sameAs: [

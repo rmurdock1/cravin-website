@@ -812,3 +812,12 @@ So from December: `form_success` ≥ `generate_lead` always, and for catering
 December figure to November's 10 as like-for-like.
 `/success` page_views can still exceed `form_success`: refreshes, back-button
 revisits and direct visits load the page without a fresh submission.
+
+# 2026-12-11 — Catering details published (growth content)
+Added the catering facts the analytics reviews had been waiting on since August
+(`lib/catering-policy.ts`, catering FAQs, catering JSON-LD): pan sizes, at least 2
+business day notice, service area Westchester + NYC, $300 delivery minimum in both
+(confirmed by the catering manager), no pickup minimum. `/catering` was reorganised:
+a one-line quick-facts strip above the menu, and a single "Catering Details" section
+(facts + FAQ) after the form, replacing the pan-size guide and the separate FAQ
+section. The hero subtitle links to it (`#catering-details`). No GA4 event changes. Watch non-branded catering queries in Search Console.
