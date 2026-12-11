@@ -3,6 +3,7 @@ import { pageOpenGraph } from '@/lib/seo';
 import { MenuTabs } from '@/components/menu/MenuTabs';
 import { MenuViewTracker } from '@/components/analytics/MenuViewTracker';
 import { getMenuJsonLd } from '@/lib/json-ld';
+import { GoogleReviews } from '@/components/reviews/GoogleReviews';
 
 export const metadata: Metadata = {
   title: 'Menu',
@@ -42,6 +43,10 @@ export default function MenuPage() {
           </div>
         </div>
       </section>
+
+      {/* Google reviews (one per store) for visitors who land straight on the
+          menu, e.g. from a Google profile's menu link. */}
+      <GoogleReviews short />
     </main>
   );
 }

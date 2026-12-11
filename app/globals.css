@@ -1322,12 +1322,73 @@ option, optgroup { background-color: var(--bg-elevated); color: var(--text); }
 .home-reviews-header .section-subtitle { margin: 0 auto; }
 .home-reviews .testimonial-card { margin: 0; display: flex; flex-direction: column; }
 .home-reviews .testimonial-text { flex: 1; }
-.home-reviews-links { margin-top: 36px; text-align: center; font-size: 14px; color: var(--text-muted); }
-.home-reviews-links-label { margin-bottom: 8px; }
-.home-reviews-links ul { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 28px; padding: 0; }
-.home-reviews-links li { display: flex; align-items: center; gap: 6px; }
-.home-reviews-links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--text); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
-.home-reviews-links a:hover { color: var(--warm-text); }
+.home-reviews .testimonial-tag { align-self: flex-start; }
+.home-reviews-swipe-hint { display: none; text-align: center; font-size: 13px; color: var(--text-muted); margin-top: 4px; }
+.home-reviews-read { margin-top: 28px; text-align: center; font-size: 14px; color: var(--text-muted); }
+.home-reviews-read a { color: var(--text); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; display: inline-block; padding: 12px 2px; }
+.home-reviews-read a:hover { color: var(--warm-text); }
+
+/* "Leave a Google review" call-to-action (homepage, menu, /review) */
+.review-cta {
+  margin: 40px auto 0;
+  max-width: 960px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px 40px;
+  padding: 32px 36px;
+  border-radius: var(--radius-lg);
+  background: rgba(212,160,74,0.1);
+  border: 1px solid rgba(212,160,74,0.35);
+}
+.review-cta-copy { flex: 1 1 300px; }
+.review-cta-stars { color: var(--warm-text); font-size: 18px; letter-spacing: 3px; margin-bottom: 6px; }
+.review-cta-title { font-size: clamp(22px, 2.6vw, 28px); margin-bottom: 6px; color: var(--text); }
+.review-cta-text { font-size: 15px; line-height: 1.6; color: var(--text-muted); margin: 0; }
+.review-cta-actions { display: flex; flex-wrap: wrap; gap: 10px; flex: 0 1 auto; }
+.review-cta-btn { justify-content: center; white-space: nowrap; }
+.review-cta-g { background: #fff; border-radius: 50%; padding: 2px; width: 22px; height: 22px; flex: 0 0 auto; }
+.review-page { padding: 24px 0 80px; }
+.review-page .review-cta-copy { flex: none; }
+.review-page .review-cta { margin-top: 0; flex-direction: column; align-items: stretch; text-align: center; }
+.review-page .review-cta-actions { flex-direction: column; }
+.review-page .review-cta-btn { padding: 16px 20px; font-size: 16px; }
+
+/* Store call-to-actions on /locations and the town pages: order buttons, then
+   a grid of icon tiles for everything else. */
+.loc-actions { margin-top: 24px; }
+.loc-actions-primary { display: flex; flex-wrap: wrap; gap: 12px; }
+.loc-actions-primary .btn { flex: 1 1 140px; justify-content: center; white-space: nowrap; padding-left: 12px; padding-right: 12px; }
+.loc-actions-tiles { list-style: none; padding: 0; margin: 12px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
+.loc-tile {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  min-height: 72px; padding: 10px 8px; text-align: center;
+  border: 1px solid var(--border-light); border-radius: var(--radius);
+  background: var(--bg-card); color: var(--text); font-size: 13px; font-weight: 600;
+  transition: border-color 0.2s, background-color 0.2s;
+}
+.loc-tile svg { color: var(--green-light); }
+.loc-tile:hover { border-color: var(--warm); }
+.loc-tile-review { border-color: rgba(212,160,74,0.45); background: rgba(212,160,74,0.1); }
+.loc-tile-review svg { color: var(--warm-text); fill: currentColor; }
+[data-theme="light"] .loc-tile svg { color: #1E5A38; }
+[data-theme="light"] .loc-tile-review svg { color: #7A5A1E; }
+@media (max-width: 640px) {
+  .review-cta { flex-direction: column; align-items: stretch; padding: 24px 20px; text-align: center; }
+  .review-cta-copy { flex: none; }
+  /* Phones: reviews become a swipeable row instead of six stacked cards, so
+     the "leave a review" buttons are not buried a long scroll down. */
+  .home-reviews .testimonials-grid {
+    display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory;
+    margin: 0 -24px; padding: 0 24px 12px; scroll-padding: 0 24px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .home-reviews .testimonial-card { flex: 0 0 85%; scroll-snap-align: start; padding: 24px; }
+  .home-reviews-swipe-hint { display: block; }
+  .review-cta-actions { flex-direction: column; }
+  .review-cta-btn { width: 100%; padding: 14px 18px; }
+  .loc-actions-tiles { grid-template-columns: repeat(2, 1fr); }
+}
 
 /* Homepage location cards: prefilled-town catering link under Order/Details */
 .location-catering-link { display: inline-flex; align-items: center; min-height: 44px; margin-top: 8px; font-size: 13px; font-weight: 600; color: var(--warm-text); }

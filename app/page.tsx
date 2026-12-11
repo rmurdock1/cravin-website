@@ -7,7 +7,7 @@ import { photos, storefrontPhotos } from '@/lib/images';
 import { getRestaurantJsonLd, getFaqJsonLd } from '@/lib/json-ld';
 import { homeFaqs } from '@/lib/faq-data';
 import { FaqSection } from '@/components/layout/FaqSection';
-import { GoogleReviews } from '@/components/home/GoogleReviews';
+import { GoogleReviews } from '@/components/reviews/GoogleReviews';
 import { LocationWelcome } from '@/components/home/LocationWelcome';
 
 export const metadata: Metadata = {
