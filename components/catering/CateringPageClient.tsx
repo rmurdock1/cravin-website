@@ -626,9 +626,9 @@ export function CateringPageClient() {
       {/* CONTACT STRIP */}
       <section className="catering-contact-strip">
         <div className="container">
-          <h3>Questions? Call Us Directly</h3>
+          <h3>Questions? Call or Text Our Catering Line</h3>
           <div className="contact-strip-row">
-            <a href="tel:+19144327776">(914) 432-7776</a>
+            <a href={`tel:${brand.cateringPhone}`}>{brand.cateringPhoneFormatted}</a>
           </div>
           <p className="strip-email">
             Or email <a href="mailto:catering@cravinjc.com">catering@cravinjc.com</a>

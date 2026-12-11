@@ -44,11 +44,13 @@ test("Claude's document list is checked", () => {
       { file_name: ' Invoice.pdf ', kind: 'invoice' },
       { file_name: 'Invoice.pdf', kind: 'receipt' },
       { file_name: 'menu.pdf', kind: 'menu' },
+      { file_name: 'Sign.png', kind: 'event_sign' },
       { file_name: 'Tax Exempt.pdf', kind: 'other' },
       { file_name: '', kind: 'invoice' },
     ]),
     [
       { file_name: 'Invoice.pdf', kind: 'invoice' },
+      { file_name: 'Sign.png', kind: 'event_sign' },
       { file_name: 'Tax Exempt.pdf', kind: 'other' },
     ]
   );

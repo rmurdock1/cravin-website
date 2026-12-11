@@ -74,6 +74,7 @@ const KIND_LABEL: Record<EmailDocument['kind'], string> = {
   invoice: 'Invoice',
   order_form: 'Order form',
   receipt: 'Receipt',
+  event_sign: 'Event sign',
   other: 'Tax-exempt form',
 };
 

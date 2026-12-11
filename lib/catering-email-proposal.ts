@@ -64,7 +64,7 @@ export interface EmailProposal {
   documents?: EmailDocument[];
 }
 
-export const EMAIL_DOC_KINDS = ['invoice', 'order_form', 'receipt', 'other'] as const;
+export const EMAIL_DOC_KINDS = ['invoice', 'order_form', 'receipt', 'event_sign', 'other'] as const;
 export interface EmailDocument {
   file_name: string;
   kind: (typeof EMAIL_DOC_KINDS)[number];
@@ -132,7 +132,7 @@ export const PROPOSAL_SCHEMA = {
     documents: {
       type: 'array',
       description:
-        'Attachments of this email that are an invoice or quote ("invoice"), a filled-in catering order form ("order_form") or a payment receipt ("receipt") for this customer\'s catering, or the customer\'s tax-exempt certificate ("other"). File names exactly as listed under Attachments. Empty when there are none; never logos, menus, flyers or photos of food.',
+        'Attachments of this email that are an invoice or quote ("invoice"), a filled-in catering order form ("order_form") or a payment receipt ("receipt") for this customer\'s catering, a table sign or banner Cravin made for the customer\'s event ("event_sign"), or the customer\'s tax-exempt certificate ("other"). File names exactly as listed under Attachments. Empty when there are none; never logos, menus, flyers or photos of food.',
       items: {
         type: 'object',
         additionalProperties: false,

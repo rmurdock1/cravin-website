@@ -273,6 +273,7 @@ export const DOC_KINDS = [
   { value: 'invoice', label: 'Invoice' },
   { value: 'order_form', label: 'Order form' },
   { value: 'receipt', label: 'Receipt' },
+  { value: 'event_sign', label: 'Event sign' },
   { value: 'other', label: 'Other' },
 ] as const;
 export type DocKind = (typeof DOC_KINDS)[number]['value'];
