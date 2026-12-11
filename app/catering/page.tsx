@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { pageOpenGraph } from '@/lib/seo';
 import { CateringPageClient } from '@/components/catering/CateringPageClient';
 import { getCateringJsonLd, getFaqJsonLd } from '@/lib/json-ld';
 import { FaqSection } from '@/components/layout/FaqSection';
@@ -9,11 +10,11 @@ export const metadata: Metadata = {
   description:
     'Cravin Jamaican Cuisine catering for events of 10 to 500 guests. Jerk chicken, oxtail, curry goat, rice & peas, and more. Corporate events, weddings, birthdays. Serving Westchester County, NY.',
   alternates: { canonical: '/catering' },
-  openGraph: {
+  openGraph: pageOpenGraph({
     title: 'Jamaican Catering in Westchester | Cravin Jamaican Cuisine',
     description: 'Full-service Jamaican catering for 10–500 guests. Corporate events, weddings, and celebrations. Rated 4.9/5 on ezCater. Build a quote in minutes.',
     url: '/catering',
-  },
+  }),
 };
 
 export default function CateringPage() {

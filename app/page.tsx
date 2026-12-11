@@ -1,30 +1,46 @@
 import type { Metadata } from 'next';
+import { pageOpenGraph } from '@/lib/seo';
 import Image from 'next/image';
 import Link from 'next/link';
 import { comingSoonLocations, locations, brand } from '@/lib/site-data';
 import { photos, storefrontPhotos } from '@/lib/images';
-import { getRestaurantJsonLd } from '@/lib/json-ld';
+import { getRestaurantJsonLd, getFaqJsonLd } from '@/lib/json-ld';
+import { homeFaqs } from '@/lib/faq-data';
+import { FaqSection } from '@/components/layout/FaqSection';
+import { GoogleReviews } from '@/components/reviews/GoogleReviews';
 import { LocationWelcome } from '@/components/home/LocationWelcome';
 
 export const metadata: Metadata = {
-  // Absolute title (bypasses the "| Cravin…" template) tuned for local intent —
-  // leads with "Jamaican Restaurant" + Westchester to lift CTR on searches like
-  // "jamaican food near me" where we rank ~9 but rarely get the click.
-  title: { absolute: 'Jamaican Restaurant in Westchester, NY | Cravin Jamaican Cuisine' },
+  // Absolute title (bypasses the "| Cravin…" template). Leads with the brand
+  // name so it matches the Google Business Profile names ("Cravin Jamaican
+  // Cuisine Mount Vernon" etc.), then the keyword and all three service areas.
+  // Owner.com's grader (Dec 2026) flagged the old title, "Jamaican Restaurant
+  // in Westchester, NY | Cravin…", for not matching Google.
+  title: { absolute: 'Cravin Jamaican Cuisine | Jamaican Food in Mount Vernon, White Plains & Ossining, NY' },
   description:
     'Authentic Jamaican food in Westchester County, NY — jerk chicken, oxtail, and curry goat for takeout, Uber Eats delivery, and catering. Three locations in Ossining, White Plains, and Mount Vernon.',
   alternates: { canonical: '/' },
-  openGraph: { url: '/' },
+  openGraph: pageOpenGraph({
+    url: '/',
+    title: 'Cravin Jamaican Cuisine | Jamaican Food in Westchester, NY',
+    description:
+      'Jerk chicken, oxtail, and curry goat from scratch since 2015. Takeout, delivery, and catering from our Mount Vernon, White Plains, and Ossining kitchens.',
+  }),
 };
 
 export default function HomePage() {
   const jsonLd = getRestaurantJsonLd();
+  const faqJsonLd = getFaqJsonLd(homeFaqs);
 
   return (
     <main>
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
       />
       {/* HERO */}
       <section className="hero" id="main-content">
@@ -35,7 +51,12 @@ export default function HomePage() {
         </div>
         <div className="container">
           <div className="hero-content">
-            <h1>Authentic Jamaican Cuisine</h1>
+            {/* Service area in the H1 (Owner.com grader, Dec 2026): tells Google
+                and visitors which towns we serve. */}
+            <h1>
+              Authentic Jamaican Cuisine{' '}
+              <span className="hero-h1-area">in Mount Vernon, White Plains &amp; Ossining, NY</span>
+            </h1>
             <p className="hero-subtitle">
               Family-owned since 2015, serving Westchester County from three locations.
               Every dish made from scratch with the finest ingredients &mdash; delivering
@@ -161,20 +182,9 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* SOCIAL PROOF */}
-      <section className="social-proof">
-        <div className="container">
-          <div className="proof-card">
-            <span className="proof-quote-mark" aria-hidden="true">&ldquo;</span>
-            <blockquote className="proof-quote">&ldquo;10/10... I bet I&rsquo;m not the only one Cravin&rsquo;&rdquo;</blockquote>
-            <div className="proof-attribution">
-              <span className="proof-author">- @shereenadelgado</span>
-              <span className="proof-source">TikTok Food Creator</span>
-            </div>
-            <a href="https://www.tiktok.com/@shereenadelgado/video/7212270911318166830" className="proof-link" target="_blank" rel="noopener noreferrer">Watch the full review &rarr;</a>
-          </div>
-        </div>
-      </section>
+      {/* GOOGLE REVIEWS — brand-wide 5-star reviews from all three stores
+          (replaced the single TikTok quote, Dec 2026). */}
+      <GoogleReviews />
 
       {/* LOCATIONS */}
       <section className="locations">
@@ -208,6 +218,12 @@ export default function HomePage() {
                     <Link href="/order" className="btn btn-warm">Order</Link>
                     <Link href={`/${loc.id}`} className="btn btn-outline-green">Details</Link>
                   </div>
+                  {/* Same prefilled-town catering link as the town pages: the
+                      change behind November's catering jump (analytics report
+                      2026-11, Objective 1). */}
+                  <Link href={`/catering?location=${encodeURIComponent(loc.shortName)}`} className="location-catering-link">
+                    Catering quote for {loc.shortName} &rarr;
+                  </Link>
                 </div>
               </div>
             ))}
@@ -263,6 +279,11 @@ export default function HomePage() {
         </div>
       </section>
 
+      <FaqSection
+        title="Common Questions"
+        subtitle="Locations, hours, ordering, and catering."
+        faqs={homeFaqs}
+      />
     </main>
   );
 }

@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { pageOpenGraph } from '@/lib/seo';
 import Image from 'next/image';
 import Link from 'next/link';
 import { locations, brand } from '@/lib/site-data';
@@ -8,7 +9,7 @@ export const metadata: Metadata = {
   title: 'Order Online',
   description: 'Order Cravin Jamaican Cuisine for pickup or delivery via Uber Eats. Three Westchester County locations in Ossining, White Plains, and Mount Vernon.',
   alternates: { canonical: '/order' },
-  openGraph: { url: '/order' },
+  openGraph: pageOpenGraph({ url: '/order' }),
 };
 
 function PhoneIcon() {

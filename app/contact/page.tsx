@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { pageOpenGraph } from '@/lib/seo';
 import Image from 'next/image';
 import Link from 'next/link';
 import { locations, socialLinks } from '@/lib/site-data';
@@ -9,7 +10,7 @@ export const metadata: Metadata = {
   title: 'Contact Us',
   description: "Questions, feedback, or catering inquiries? Contact Cravin Jamaican Cuisine. Call, email, or send us a message.",
   alternates: { canonical: '/contact' },
-  openGraph: { url: '/contact' },
+  openGraph: pageOpenGraph({ url: '/contact' }),
 };
 
 export default function ContactPage() {

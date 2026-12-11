@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { pageOpenGraph } from '@/lib/seo';
 import { locations } from '@/lib/site-data';
 import { getLocationJsonLd } from '@/lib/json-ld';
 import { LocationPageContent } from '@/components/locations/LocationPageContent';
@@ -10,7 +11,7 @@ export const metadata: Metadata = {
   description:
     'Cravin Jamaican Cuisine on Mamaroneck Ave in downtown White Plains — jerk chicken, oxtail, curry goat, and rice & peas for takeout, Uber Eats delivery, and catering. Open six days a week.',
   alternates: { canonical: '/white-plains' },
-  openGraph: { url: '/white-plains' },
+  openGraph: pageOpenGraph({ url: '/white-plains' }),
 };
 
 export default function WhitePlainsPage() {

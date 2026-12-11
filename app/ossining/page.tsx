@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { pageOpenGraph } from '@/lib/seo';
 import { locations } from '@/lib/site-data';
 import { getLocationJsonLd } from '@/lib/json-ld';
 import { LocationPageContent } from '@/components/locations/LocationPageContent';
@@ -10,7 +11,7 @@ export const metadata: Metadata = {
   description:
     'Cravin Jamaican Cuisine in Ossining — jerk chicken, oxtail, curry goat, and ackee & saltfish for takeout, Uber Eats delivery, and catering. 109 Main Street, open six days a week.',
   alternates: { canonical: '/ossining' },
-  openGraph: { url: '/ossining' },
+  openGraph: pageOpenGraph({ url: '/ossining' }),
 };
 
 export default function OssiningPage() {

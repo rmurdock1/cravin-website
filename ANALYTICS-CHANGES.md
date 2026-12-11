@@ -760,3 +760,55 @@ So the catering funnel reads `form_start` (filtered to the catering form names) 
 `generate_lead`; the contact/careers funnel reads `form_start` → `form_success`
 (filtered by `form_name`). No live `form_submit` reference remains in the code.
 Going forward, any event-name change gets an entry here in the same commit.
+
+---
+
+# 2026-12-11 — November review hand-off + Owner.com grader fixes
+
+Branch: `site-grader-reviews-analytics-dec`. Source: `report-2026-11.md` /
+`claude-code-prompt-2026-11.md` and the Owner.com Website Grader report for
+Cravin Mount Vernon (Dec 2026). No production deploy; review on the deploy preview.
+
+## What shipped in November (recorded after the fact)
+- **2026-11-05, commit `44af62a`**: the three town pages (`/ossining`,
+  `/white-plains`, `/mount-vernon`) gained a "Catering Quote" button linking to
+  `/catering?location=<Town>`, and the catering form pre-selects the town from it.
+  This is the change behind November's catering result (`/catering` views
+  188 → 313, catering leads 6 → 19).
+- **`announcement_click` 81 → 58**: no code change. The South Bronx announcement
+  bar has been unchanged since 2026-09-14 (`3649f0e`) and a visitor who closes it
+  never sees it again, so clicks fading as the bar ages is expected.
+- **`email_click` 2 → 0**: no code change. Every `mailto:` link (Contact,
+  Locations, town pages, Catering) is still there and still tracked. Treat as noise
+  at this volume.
+- **`hiring` campaign (1 session)**: no `utm_campaign=hiring` link exists in the
+  site code, so it came from an outside tagged link (e.g. a hiring sign or post).
+  RPM to confirm it was deliberate.
+
+## Changes in this branch
+| Change | Event / tracking impact |
+|---|---|
+| `/locations`: "Catering Quote" button on each location block → `/catering?location=<Town>` (encoded, e.g. `White%20Plains`) | More `/catering` page_views and catering leads carrying a town |
+| Homepage location cards: "Catering quote for <Town>" link → `/catering?location=<Town>` (homepage hero/catering-section links to `/catering` unchanged) | Same as above |
+| Catering forms now also fire **`form_success`** | See funnel table. `generate_lead` / `catering_request` counts unchanged |
+| 301 redirects `/menu-list` → `/menu`, `/menus` → `/menu` (`next.config.ts`) | Those 404 page_views become `/menu` page_views. No code or client-bundle link pointed at either path, so they are old bookmarks or outside links. `/blog` left as a 404 (1 view, no blog planned). Sitemap unchanged (11 URLs) |
+| `/locations` and town pages: store buttons regrouped (`components/locations/LocationActions.tsx`): "Call to Order" + "Order Delivery" stay as buttons; Directions, Catering Quote, Leave a Review and Store Page become icon tiles. Same hrefs | `call_click`, `order_click`, `directions_click` and the `?location=` catering link are unchanged. Watch `directions_click` (now a tile, not a button) against its 27 in November |
+| New `/review` page (noindex, not in the sitemap): one button per store to its Google review dialog. Short address for QR codes and texts | page_views on `/review` = people who scanned or tapped a review ask |
+| Menu page: Google reviews (one per store) + review buttons | none |
+| Homepage: Google reviews section (replaces the TikTok quote), FAQ section + FAQPage JSON-LD | Outbound clicks to Google review pages are caught by GA4 Enhanced measurement (outbound clicks). No new site event |
+| Homepage `<title>` → "Cravin Jamaican Cuisine \| Jamaican Food in Mount Vernon, White Plains & Ossining, NY"; H1 now names the three towns | Watch homepage CTR in Search Console for 4 weeks (the old title was tuned for CTR in July) |
+| og:image fixed on every page (page-level `openGraph` was replacing the layout's, dropping the image) | Link previews on Facebook/iMessage now show a photo |
+
+## Intended form funnel (since 2026-12-11)
+| Step | Event | Fires on | Source |
+|---|---|---|---|
+| 1 | `form_start` | First interaction with any form (catering build-order, catering quick-inquiry, contact, careers) | GA4 Enhanced measurement (automatic, not site code) |
+| 2 | `form_success` | Every successful submit, on `/success`. `form_name` = `catering-order`, `catering-inquiry`, `contact`, or `careers-application`; catering also carries `form_type` + `location` | Site code (`lib/analytics.ts`) |
+| 3 | `generate_lead` + `catering_request` | Successful **catering** submits only (both form types), on `/success` | Site code |
+
+So from December: `form_success` ≥ `generate_lead` always, and for catering
+`form_success` (filtered to `form_name` = catering-*) = `generate_lead`.
+`form_success` for November and before excludes catering, so do not compare the
+December figure to November's 10 as like-for-like.
+`/success` page_views can still exceed `form_success`: refreshes, back-button
+revisits and direct visits load the page without a fresh submission.

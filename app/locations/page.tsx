@@ -1,10 +1,10 @@
 import type { Metadata } from 'next';
 import Image from 'next/image';
-import Link from 'next/link';
 import { comingSoonLocations, locations } from '@/lib/site-data';
 import { storefrontPhotos } from '@/lib/images';
 import { getLocationsJsonLd, getFaqJsonLd } from '@/lib/json-ld';
 import { mapEmbeds } from '@/lib/location-embeds';
+import { LocationActions } from '@/components/locations/LocationActions';
 import { FaqSection } from '@/components/layout/FaqSection';
 import { visitFaqs } from '@/lib/faq-data';
 
@@ -88,25 +88,10 @@ export default function LocationsPage() {
                     ))}
                   </tbody>
                 </table>
-                {/* Per-location conversion CTAs — each fires its GA4 event
-                    (call_click / order_click / directions_click) with the
-                    location resolved automatically from the href. */}
-                <div className="location-detail-actions">
-                  <a href={`tel:${loc.phone}`} className="btn btn-warm" aria-label={`Call ${loc.shortName} at ${loc.phoneFormatted} to order`}>
-                    Call to Order
-                  </a>
-                  {loc.ordering.ubereats && (
-                    <a href={loc.ordering.ubereats} className="btn btn-outline-warm" target="_blank" rel="noopener noreferrer" aria-label={`Order ${loc.shortName} delivery on Uber Eats (opens in new tab)`}>
-                      Order Delivery
-                    </a>
-                  )}
-                  <a href={loc.googleMapsUrl} className="btn btn-outline-green" target="_blank" rel="noopener noreferrer" aria-label={`Get directions to ${loc.shortName}`}>
-                    Get Directions
-                  </a>
-                </div>
-                <p style={{ marginTop: 12 }}>
-                  <Link href={`/${loc.id}`}>More about our {loc.shortName} location &rarr;</Link>
-                </p>
+                {/* Order buttons + icon tiles (directions, prefilled-town
+                    catering quote, Google review, store page). Same hrefs as
+                    before, so GA4 events are unchanged. */}
+                <LocationActions loc={loc} />
               </div>
               <div className="location-storefront-block">
                 <Image

@@ -27,6 +27,10 @@
   --text-dim: rgba(245,242,237,0.55);
   --warm: #D4A04A;
   --warm-light: #E0B565;
+  /* Gold for TEXT on the theme background. Same as --warm in dark mode; a
+     darker gold in light mode so small text passes WCAG AA (4.5:1). Always-dark
+     surfaces (hero, story, footer, badges on #111) keep var(--warm). */
+  --warm-text: #D4A04A;
   --warm-dim: rgba(212,160,74,0.15);
   --green: #4A9D6E;
   --green-dark: #2A6B43;
@@ -53,9 +57,10 @@
   --border-light: rgba(44,40,37,0.12);
   --text: #2C2825;
   --text-muted: #5A554E;
-  --text-dim: #8A847C;
+  --text-dim: #6B655D;
   --warm: #D4A04A;
   --warm-light: #C4902A;
+  --warm-text: #7A5A1E;
   --warm-dim: rgba(212,160,74,0.1);
   --green: #2A6B43;
   --green-dark: #1E5A38;
@@ -80,9 +85,10 @@
     --border-light: rgba(44,40,37,0.12);
     --text: #2C2825;
     --text-muted: #5A554E;
-    --text-dim: #8A847C;
+    --text-dim: #6B655D;
     --warm: #D4A04A;
     --warm-light: #C4902A;
+  --warm-text: #7A5A1E;
     --warm-dim: rgba(212,160,74,0.1);
     --green: #2A6B43;
     --green-dark: #1E5A38;
@@ -161,7 +167,7 @@ ul { list-style: none; }
   z-index: 200;
   padding: 12px 24px;
   background: var(--warm);
-  color: var(--bg);
+  color: #111110;
   font-weight: 600;
   border-radius: var(--radius);
   font-size: 14px;
@@ -211,7 +217,7 @@ ul { list-style: none; }
 .btn-outline { background: transparent; color: var(--text); border: 1.5px solid var(--border-light); }
 .btn-outline:hover { border-color: var(--text); background: rgba(128,128,128,0.06); }
 
-.btn-outline-warm { background: transparent; color: var(--warm); border: 1.5px solid var(--warm); }
+.btn-outline-warm { background: transparent; color: var(--warm-text); border: 1.5px solid var(--warm); }
 .btn-outline-warm:hover { background: var(--warm); color: #111110; }
 
 .btn-green { background: var(--green-dark); color: #F5F2ED; }
@@ -433,7 +439,7 @@ nav .container {
   transition: color 0.2s;
 }
 .nav-links a:hover { color: var(--text); }
-.nav-links a.active { color: var(--warm); }
+.nav-links a.active { color: var(--warm-text); }
 .nav-links a:focus-visible { outline: 2px solid var(--warm); outline-offset: 4px; border-radius: 2px; }
 
 .nav-cta {
@@ -489,7 +495,7 @@ nav .container {
   border-bottom: 1px solid var(--border);
   transition: color 0.2s;
 }
-.mobile-menu a:hover { color: var(--warm); }
+.mobile-menu a:hover { color: var(--warm-text); }
 .mobile-menu .btn { margin-top: 16px; justify-content: center; }
 
 /* Hamburger animation */
@@ -525,7 +531,7 @@ nav .container {
   font-weight: 600;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: var(--warm);
+  color: var(--warm-text);
   margin-bottom: 14px;
   display: block;
 }
@@ -573,6 +579,14 @@ nav .container {
 .proof-divider { width: 1px; height: 16px; background: rgba(255,255,255,0.2); }
 
 .hero h1 { font-size: clamp(42px, 6vw, 72px); max-width: 700px; margin-bottom: 24px; letter-spacing: -0.02em; line-height: 1.1; color: #F5F2ED; }
+.hero h1 .hero-h1-area {
+  display: block;
+  margin-top: 10px;
+  font-size: clamp(20px, 2.4vw, 28px);
+  line-height: 1.3;
+  letter-spacing: 0;
+  color: #E0B565;
+}
 .hero-subtitle { font-size: 18px; color: rgba(245,242,237,0.8); max-width: 480px; line-height: 1.7; margin-bottom: 36px; }
 
 .hero-actions { display: flex; gap: 12px; margin-bottom: 56px; }
@@ -640,9 +654,9 @@ nav .container {
 .featured-info p { font-size: 14px; color: var(--text-muted); line-height: 1.6; }
 
 .featured-footer { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }
-.featured-price { font-family: 'DM Serif Display', serif; font-size: 22px; font-weight: 400; color: var(--warm); }
+.featured-price { font-family: 'DM Serif Display', serif; font-size: 22px; font-weight: 400; color: var(--warm-text); }
 .featured-order { font-size: 12px; font-weight: 600; color: var(--text-muted); transition: color 0.2s; }
-.featured-card:hover .featured-order { color: var(--warm); }
+.featured-card:hover .featured-order { color: var(--warm-text); }
 
 /* ========== STORY -- FULL WIDTH IMAGE + OVERLAY TEXT ========== */
 .story {
@@ -703,7 +717,7 @@ nav .container {
 .proof-quote-mark {
   font-family: 'DM Serif Display', serif;
   font-size: 72px;
-  color: var(--warm);
+  color: var(--warm-text);
   line-height: 1;
   display: block;
   margin-bottom: -8px;
@@ -740,7 +754,7 @@ nav .container {
 .proof-link {
   font-size: 13px;
   font-weight: 600;
-  color: var(--warm);
+  color: var(--warm-text);
   transition: color 0.2s;
 }
 
@@ -790,7 +804,7 @@ nav .container {
 .location-detail { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 8px; font-size: 13px; color: var(--text-muted); }
 .location-detail .icon { flex-shrink: 0; width: 16px; text-align: center; }
 .location-detail a { color: inherit; transition: color 0.2s; }
-.location-detail a:hover { color: var(--warm); }
+.location-detail a:hover { color: var(--warm-text); }
 
 .location-actions { display: flex; gap: 16px; margin-top: 20px; }
 .location-actions .btn { flex: 1; justify-content: center; padding: 11px 16px; font-size: 13px; }
@@ -851,7 +865,7 @@ nav .container {
 }
 
 .proof-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 32px; text-align: center; }
-.proof-stat h3 { font-size: 36px; color: var(--warm); margin-bottom: 4px; }
+.proof-stat h3 { font-size: 36px; color: var(--warm-text); margin-bottom: 4px; }
 .proof-stat p { font-size: 12px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.1em; font-family: 'DM Sans', sans-serif; font-weight: 500; }
 
 /* ========== NEWSLETTER ========== */
@@ -921,10 +935,12 @@ footer {
 .footer-social a:hover { background: #D4A04A; color: #111110; border-color: #D4A04A; }
 .footer-social a:nth-child(even):hover { background: #2A6B43; color: #F5F2ED; border-color: #2A6B43; }
 .footer-social a:focus-visible { outline: 2px solid #D4A04A; outline-offset: 2px; }
-[data-theme="light"] .footer-social a {
+/* The footer stays dark in both themes, so only the Contact page's copy of
+   these icons (on the theme background) switches to dark text in light mode. */
+[data-theme="light"] .contact-social-section .footer-social a {
   background: rgba(0,0,0,0.06);
   border-color: rgba(0,0,0,0.15);
-  color: rgba(17,17,16,0.65);
+  color: #3D3833;
 }
 
 .footer-col h4 {
@@ -988,7 +1004,7 @@ footer {
   font-family: 'DM Serif Display', serif;
   font-size: 24px;
   font-weight: 400;
-  color: var(--warm);
+  color: var(--warm-text);
   margin: 0;
 }
 .menu-category-divider p {
@@ -1010,7 +1026,7 @@ footer {
 
 .menu-item-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 8px; }
 .menu-item-header h3 { font-size: 20px; flex: 1; }
-.menu-item-price { font-family: 'DM Serif Display', serif; font-size: 22px; font-weight: 400; color: var(--warm); white-space: nowrap; }
+.menu-item-price { font-family: 'DM Serif Display', serif; font-size: 22px; font-weight: 400; color: var(--warm-text); white-space: nowrap; }
 
 .menu-item-card p { font-size: 14px; color: var(--text-muted); line-height: 1.6; flex: 1; }
 
@@ -1025,8 +1041,8 @@ footer {
   background: var(--green-dim);
   color: var(--green);
 }
-.menu-tag-warm { background: var(--warm-dim); color: var(--warm); }
-.menu-tag-highlight { background: var(--warm-dim); color: var(--warm); }
+.menu-tag-warm { background: var(--warm-dim); color: var(--warm-text); }
+.menu-tag-highlight { background: var(--warm-dim); color: var(--warm-text); }
 
 .menu-note {
   text-align: center;
@@ -1063,7 +1079,7 @@ footer {
 .order-card-header h3 { font-size: 26px; margin-bottom: 8px; }
 .order-card-header p { font-size: 13px; color: var(--text-muted); }
 .order-card-header a { color: inherit; transition: color 0.2s; }
-.order-card-header a:hover { color: var(--warm); }
+.order-card-header a:hover { color: var(--warm-text); }
 
 .order-card-body { padding: 28px; }
 
@@ -1080,18 +1096,18 @@ footer {
   font-weight: 500;
   color: var(--text);
 }
-.order-platform:hover { background: var(--warm-dim); color: var(--warm); }
+.order-platform:hover { background: var(--warm-dim); color: var(--warm-text); }
 .order-platform-primary {
   background: rgba(212, 160, 74, 0.12);
   border: 1px solid rgba(212, 160, 74, 0.4);
 }
 .order-platform-primary:hover { background: rgba(212, 160, 74, 0.22); }
-.order-platform-primary .platform-type { color: var(--warm); font-weight: 600; }
+.order-platform-primary .platform-type { color: var(--warm-text); font-weight: 600; }
 [data-theme="light"] .order-platform-primary {
   background: rgba(154, 114, 40, 0.1);
   border-color: rgba(154, 114, 40, 0.35);
 }
-[data-theme="light"] .order-platform-primary .platform-type { color: #9A7228; }
+[data-theme="light"] .order-platform-primary .platform-type { color: #7A5A1E; }
 .order-platform .platform-icon {
   width: 32px;
   height: 32px;
@@ -1105,9 +1121,10 @@ footer {
   flex-shrink: 0;
   letter-spacing: -0.5px;
 }
-.platform-icon-phone { background: var(--warm); color: #fff; }
-.platform-icon-ubereats { background: #06C167; }
-.platform-icon-ezcater { background: #E85D26; }
+/* Dark labels on the brand colours: white on these fills was under 3.5:1. */
+.order-platform .platform-icon-phone { background: var(--warm); color: #111110; }
+.order-platform .platform-icon-ubereats { background: #06C167; color: #111110; }
+.order-platform .platform-icon-ezcater { background: #E85D26; color: #111110; }
 
 .order-platform .platform-label { flex: 1; }
 .order-platform .platform-type { font-size: 11px; color: var(--text-dim); font-weight: 400; }
@@ -1122,7 +1139,7 @@ footer {
   font-size: 14px;
   color: var(--text-muted);
 }
-.order-phone a { color: var(--warm); font-weight: 600; }
+.order-phone a { color: var(--warm-text); font-weight: 600; }
 
 /* ========== CATERING PAGE ========== */
 .catering-packages {
@@ -1159,7 +1176,7 @@ footer {
 }
 
 .package-card h3 { font-size: 26px; margin-bottom: 8px; }
-.package-card .package-price { font-family: 'DM Serif Display', serif; font-size: 36px; font-weight: 400; color: var(--warm); margin-bottom: 4px; }
+.package-card .package-price { font-family: 'DM Serif Display', serif; font-size: 36px; font-weight: 400; color: var(--warm-text); margin-bottom: 4px; }
 .package-card .package-per { font-size: 13px; color: var(--text-dim); margin-bottom: 24px; }
 
 .package-includes { flex: 1; margin-bottom: 28px; }
@@ -1292,10 +1309,90 @@ option, optgroup { background-color: var(--bg-elevated); color: var(--text); }
   border-color: rgba(30, 90, 56, 0.25);
 }
 
-.testimonial-stars { color: var(--warm); font-size: 16px; margin-bottom: 16px; letter-spacing: 2px; }
+.testimonial-stars { color: var(--warm-text); font-size: 16px; margin-bottom: 16px; letter-spacing: 2px; }
 .testimonial-card blockquote { font-size: 15px; color: var(--text-muted); line-height: 1.7; margin-bottom: 20px; font-style: italic; }
 .testimonial-author { font-size: 13px; font-weight: 600; color: var(--text); }
 .testimonial-event { font-size: 12px; color: var(--text-dim); margin-top: 2px; }
+.testimonial-text { font-size: 15px; color: var(--text-muted); line-height: 1.7; margin-bottom: 20px; font-style: italic; }
+.testimonial-card figcaption { margin: 0; }
+
+/* Homepage Google reviews (same cards as catering's testimonials) */
+.home-reviews { background: var(--bg-elevated); }
+.home-reviews-header { text-align: center; margin-bottom: 48px; }
+.home-reviews-header .section-subtitle { margin: 0 auto; }
+.home-reviews .testimonial-card { margin: 0; display: flex; flex-direction: column; }
+.home-reviews .testimonial-text { flex: 1; }
+.home-reviews .testimonial-tag { align-self: flex-start; }
+.home-reviews-swipe-hint { display: none; text-align: center; font-size: 13px; color: var(--text-muted); margin-top: 4px; }
+.home-reviews-read { margin-top: 28px; text-align: center; font-size: 14px; color: var(--text-muted); }
+.home-reviews-read a { color: var(--text); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; display: inline-block; padding: 12px 2px; }
+.home-reviews-read a:hover { color: var(--warm-text); }
+
+/* "Leave a Google review" call-to-action (homepage, menu, /review) */
+.review-cta {
+  margin: 40px auto 0;
+  max-width: 960px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px 40px;
+  padding: 32px 36px;
+  border-radius: var(--radius-lg);
+  background: rgba(212,160,74,0.1);
+  border: 1px solid rgba(212,160,74,0.35);
+}
+.review-cta-copy { flex: 1 1 300px; }
+.review-cta-stars { color: var(--warm-text); font-size: 18px; letter-spacing: 3px; margin-bottom: 6px; }
+.review-cta-title { font-size: clamp(22px, 2.6vw, 28px); margin-bottom: 6px; color: var(--text); }
+.review-cta-text { font-size: 15px; line-height: 1.6; color: var(--text-muted); margin: 0; }
+.review-cta-actions { display: flex; flex-wrap: wrap; gap: 10px; flex: 0 1 auto; }
+.review-cta-btn { justify-content: center; white-space: nowrap; }
+.review-cta-g { background: #fff; border-radius: 50%; padding: 2px; width: 22px; height: 22px; flex: 0 0 auto; }
+.review-page { padding: 24px 0 80px; }
+.review-page .review-cta-copy { flex: none; }
+.review-page .review-cta { margin-top: 0; flex-direction: column; align-items: stretch; text-align: center; }
+.review-page .review-cta-actions { flex-direction: column; }
+.review-page .review-cta-btn { padding: 16px 20px; font-size: 16px; }
+
+/* Store call-to-actions on /locations and the town pages: order buttons, then
+   a grid of icon tiles for everything else. */
+.loc-actions { margin-top: 24px; }
+.loc-actions-primary { display: flex; flex-wrap: wrap; gap: 12px; }
+.loc-actions-primary .btn { flex: 1 1 140px; justify-content: center; white-space: nowrap; padding-left: 12px; padding-right: 12px; }
+.loc-actions-tiles { list-style: none; padding: 0; margin: 12px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
+.loc-tile {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  min-height: 72px; padding: 10px 8px; text-align: center;
+  border: 1px solid var(--border-light); border-radius: var(--radius);
+  background: var(--bg-card); color: var(--text); font-size: 13px; font-weight: 600;
+  transition: border-color 0.2s, background-color 0.2s;
+}
+.loc-tile svg { color: var(--green-light); }
+.loc-tile:hover { border-color: var(--warm); }
+.loc-tile-review { border-color: rgba(212,160,74,0.45); background: rgba(212,160,74,0.1); }
+.loc-tile-review svg { color: var(--warm-text); fill: currentColor; }
+[data-theme="light"] .loc-tile svg { color: #1E5A38; }
+[data-theme="light"] .loc-tile-review svg { color: #7A5A1E; }
+@media (max-width: 640px) {
+  .review-cta { flex-direction: column; align-items: stretch; padding: 24px 20px; text-align: center; }
+  .review-cta-copy { flex: none; }
+  /* Phones: reviews become a swipeable row instead of six stacked cards, so
+     the "leave a review" buttons are not buried a long scroll down. */
+  .home-reviews .testimonials-grid {
+    display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory;
+    margin: 0 -24px; padding: 0 24px 12px; scroll-padding: 0 24px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .home-reviews .testimonial-card { flex: 0 0 85%; scroll-snap-align: start; padding: 24px; }
+  .home-reviews-swipe-hint { display: block; }
+  .review-cta-actions { flex-direction: column; }
+  .review-cta-btn { width: 100%; padding: 14px 18px; }
+  .loc-actions-tiles { grid-template-columns: repeat(2, 1fr); }
+}
+
+/* Homepage location cards: prefilled-town catering link under Order/Details */
+.location-catering-link { display: inline-flex; align-items: center; min-height: 44px; margin-top: 8px; font-size: 13px; font-weight: 600; color: var(--warm-text); }
+.location-catering-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 /* ========== LOCATIONS PAGE ========== */
 
@@ -1380,7 +1477,7 @@ option, optgroup { background-color: var(--bg-elevated); color: var(--text); }
 }
 .hours-table th { color: var(--text-dim); font-weight: 500; font-family: 'DM Sans', sans-serif; }
 .hours-table td { color: var(--text-muted); }
-.hours-table tr.today td { color: var(--warm); font-weight: 600; }
+.hours-table tr.today td { color: var(--warm-text); font-weight: 600; }
 
 .location-map-embed {
   border-radius: var(--radius-lg);
@@ -1415,7 +1512,7 @@ option, optgroup { background-color: var(--bg-elevated); color: var(--text); }
   padding: 5px 12px;
   border-radius: 999px;
   background: rgba(212, 160, 74, 0.15);
-  color: var(--warm);
+  color: var(--warm-text);
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -1433,7 +1530,7 @@ option, optgroup { background-color: var(--bg-elevated); color: var(--text); }
   color: var(--text);
 }
 .quicklink-soon-sep { color: var(--text-dim); }
-.quicklink-soon-label { color: var(--warm); font-weight: 500; }
+.quicklink-soon-label { color: var(--warm-text); font-weight: 500; }
 
 .location-card.location-card-soon {
   grid-column: 1 / -1;
@@ -1447,10 +1544,10 @@ option, optgroup { background-color: var(--bg-elevated); color: var(--text); }
 .location-card-soon-body { flex: 1; min-width: 0; }
 .location-card-soon h3 { font-size: 20px; margin-bottom: 4px; }
 .location-card-soon p { margin: 0; color: var(--text-muted); font-size: 14px; line-height: 1.6; }
-.location-card-soon-cta { color: var(--warm); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.location-card-soon-cta { color: var(--warm-text); font-size: 14px; font-weight: 600; white-space: nowrap; }
 .location-card-soon:hover .location-card-soon-cta { text-decoration: underline; text-underline-offset: 3px; }
 
-.footer-soon { color: var(--text-dim); font-size: 12px; }
+.footer-soon { color: rgba(245,242,237,0.6); font-size: 12px; }
 
 /* Gold text on light-theme white needs a darker gold to reach WCAG AA contrast. */
 [data-theme="light"] .coming-soon-badge,
@@ -1669,7 +1766,7 @@ option, optgroup { background-color: var(--bg-elevated); color: var(--text); }
 
 /* Community card inline links */
 .community-card a {
-  color: var(--warm);
+  color: var(--warm-text);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -1883,7 +1980,7 @@ option, optgroup { background-color: var(--bg-elevated); color: var(--text); }
 }
 .contact-method h4 { font-family: 'DM Sans', sans-serif; font-size: 14px; font-weight: 600; margin-bottom: 4px; }
 .contact-method p { font-size: 14px; color: var(--text-muted); }
-.contact-method a { color: var(--warm); transition: color 0.2s; }
+.contact-method a { color: var(--warm-text); transition: color 0.2s; }
 .contact-method a:hover { color: var(--warm-light); }
 
 .contact-form-card {
@@ -1903,20 +2000,26 @@ option, optgroup { background-color: var(--bg-elevated); color: var(--text); }
 [data-theme="light"] .catering-card { box-shadow: 0 1px 3px rgba(0,0,0,0.04); }
 [data-theme="light"] .newsletter-card { background: rgba(212,160,74,0.08); border-color: rgba(212,160,74,0.15); }
 [data-theme="light"] .newsletter-form input { border-color: rgba(44,40,37,0.15); }
-[data-theme="light"] .section-label { color: #9A7228; }
+[data-theme="light"] .section-label { color: #7A5A1E; }
 [data-theme="light"] .section-label-green { color: #1E5A38; }
-[data-theme="light"] .proof-stat h3 { color: #9A7228; }
-[data-theme="light"] .featured-price { color: #9A7228; }
+[data-theme="light"] .proof-stat h3 { color: #7A5A1E; }
+[data-theme="light"] .featured-price { color: #7A5A1E; }
 [data-theme="light"] .story-value h4 { color: #D4A04A; }
-[data-theme="light"] .btn-outline-warm { color: #9A7228; border-color: #9A7228; }
-[data-theme="light"] .btn-outline-warm:hover { background: #9A7228; color: #FFFFFF; }
+[data-theme="light"] .btn-outline-warm { color: #7A5A1E; border-color: #7A5A1E; }
+[data-theme="light"] .btn-outline-warm:hover { background: #7A5A1E; color: #FFFFFF; }
 [data-theme="light"] .btn-outline-green { color: #1E5A38; border-color: #1E5A38; }
 [data-theme="light"] .btn-outline-green:hover { background: #1E5A38; color: #FFFFFF; }
+/* The hero sits on a dark photo in both themes, so its outline buttons keep the
+   bright dark-mode colours (the light-mode shades above were unreadable there). */
+[data-theme="light"] .hero .btn-outline-warm { color: #E0B565; border-color: #E0B565; }
+[data-theme="light"] .hero .btn-outline-warm:hover { background: #D4A04A; color: #111110; }
+[data-theme="light"] .hero .btn-outline-green { color: #7FD3A0; border-color: #7FD3A0; }
+[data-theme="light"] .hero .btn-outline-green:hover { background: #2A6B43; color: #F5F2ED; border-color: #2A6B43; }
 [data-theme="light"] .btn-green { background: var(--green-dark); }
 [data-theme="light"] .btn-green:hover { background: var(--green); }
 [data-theme="light"] .story-content .section-label { color: #D4A04A; }
-[data-theme="light"] .menu-item-price { color: #9A7228; }
-[data-theme="light"] .package-card .package-price { color: #9A7228; }
+[data-theme="light"] .menu-item-price { color: #7A5A1E; }
+[data-theme="light"] .package-card .package-price { color: #7A5A1E; }
 [data-theme="light"] .menu-item-card { box-shadow: 0 1px 3px rgba(0,0,0,0.04); }
 [data-theme="light"] .order-card { box-shadow: 0 1px 3px rgba(0,0,0,0.04); }
 [data-theme="light"] .package-card { box-shadow: 0 1px 3px rgba(0,0,0,0.04); }
@@ -2132,7 +2235,7 @@ option, optgroup { background-color: var(--bg-elevated); color: var(--text); }
   font-family: 'DM Serif Display', serif;
   font-size: 20px;
   margin-bottom: 12px;
-  color: var(--warm);
+  color: var(--warm-text);
 }
 .careers-why-card p {
   color: var(--text-muted);
@@ -2170,7 +2273,7 @@ option, optgroup { background-color: var(--bg-elevated); color: var(--text); }
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.1em;
-  color: var(--warm);
+  color: var(--warm-text);
   padding-bottom: 12px;
   border-bottom: 1px solid var(--border);
 }
@@ -2259,7 +2362,7 @@ option, optgroup { background-color: var(--bg-elevated); color: var(--text); }
   transition: transform 0.25s ease, color 0.2s;
 }
 .careers-job-chevron:hover { color: var(--text); }
-.careers-job-chevron[aria-expanded="true"] { transform: rotate(180deg); color: var(--warm); }
+.careers-job-chevron[aria-expanded="true"] { transform: rotate(180deg); color: var(--warm-text); }
 @media (prefers-reduced-motion: reduce) {
   .careers-job-chevron { transition: color 0.2s; }
 }
@@ -2431,7 +2534,7 @@ option, optgroup { background-color: var(--bg-elevated); color: var(--text); }
   line-height: 1.7;
 }
 .careers-cta-card a {
-  color: var(--warm);
+  color: var(--warm-text);
 }
 .careers-cta-card a:hover {
   text-decoration: underline;
@@ -2538,7 +2641,7 @@ option, optgroup { background-color: var(--bg-elevated); color: var(--text); }
   flex-shrink: 0;
   font-size: 1.5rem;
   line-height: 1;
-  color: var(--warm);
+  color: var(--warm-text);
   transition: transform 0.25s ease;
 }
 
@@ -2598,7 +2701,7 @@ option, optgroup { background-color: var(--bg-elevated); color: var(--text); }
   font-size: 12px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--warm);
+  color: var(--warm-text);
   font-weight: 600;
 }
 .location-welcome-title {

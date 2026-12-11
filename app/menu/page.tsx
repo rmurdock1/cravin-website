@@ -1,17 +1,19 @@
 import type { Metadata } from 'next';
+import { pageOpenGraph } from '@/lib/seo';
 import { MenuTabs } from '@/components/menu/MenuTabs';
 import { MenuViewTracker } from '@/components/analytics/MenuViewTracker';
 import { getMenuJsonLd } from '@/lib/json-ld';
+import { GoogleReviews } from '@/components/reviews/GoogleReviews';
 
 export const metadata: Metadata = {
   title: 'Menu',
   description: 'Explore the full menu at Cravin Jamaican Cuisine. Breakfast, lunch, dinner, sides and beverages. Jerk chicken, oxtail, ackee & saltfish, curry goat and more.',
   alternates: { canonical: '/menu' },
-  openGraph: {
+  openGraph: pageOpenGraph({
     title: 'Menu | Cravin Jamaican Cuisine',
     description: 'The full Cravin menu — jerk chicken, oxtail, curry goat, ackee & saltfish, patties, sorrel and more, with real prices across all 46 items.',
     url: '/menu',
-  },
+  }),
 };
 
 export default function MenuPage() {
@@ -41,6 +43,10 @@ export default function MenuPage() {
           </div>
         </div>
       </section>
+
+      {/* Google reviews (one per store) for visitors who land straight on the
+          menu, e.g. from a Google profile's menu link. */}
+      <GoogleReviews short />
     </main>
   );
 }
