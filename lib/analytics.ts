@@ -183,8 +183,8 @@ interface PendingEvent {
 /**
  * Build (but do not fire) the GA4 events for a submitted form. Catering forms
  * produce GA4's recommended `generate_lead` (with value/currency) plus a
- * `catering_request` alias for report clarity; other forms produce a generic
- * `form_success`. (Not `form_submit`: GA4 Enhanced measurement sends its own
+ * `catering_request` alias for report clarity, plus `form_success` so the
+ * form funnel is complete; other forms produce only `form_success`. (Not `form_submit`: GA4 Enhanced measurement sends its own
  * form_submit on every submit attempt, and the two would merge in reports.)
  */
 function buildFormEvents(get: (key: string) => string | null): PendingEvent[] {
@@ -213,7 +213,12 @@ function buildFormEvents(get: (key: string) => string | null): PendingEvent[] {
       event_date: get('event_date') || undefined,
       page_path: pagePath,
     };
+    // form_success fires for catering too (since 2026-12), so the GA4 funnel
+    // form_start -> form_success -> generate_lead reads in order. Before this,
+    // form_success fired only for contact/careers, so November showed 10
+    // successes against 19 leads. generate_lead/catering_request are unchanged.
     return [
+      { name: 'form_success', params: { form_name: formName, form_type: params.form_type, location: params.location, page_path: pagePath } },
       { name: 'generate_lead', params },
       { name: 'catering_request', params },
     ];

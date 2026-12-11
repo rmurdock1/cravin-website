@@ -78,6 +78,12 @@ const nextConfig: NextConfig = {
       // Was returning 404 — Search Console's single "Not found (404)". Send its
       // residual equity to the catering page.
       { source: '/cart', destination: '/catering', statusCode: 301 },
+
+      // Dead paths that took real GA4 views in Nov 2026 (all 404). No internal
+      // link points at them (searched the code and client bundle), so these are
+      // old bookmarks or outside links. /blog is left alone (1 view, no blog).
+      { source: '/menu-list', destination: '/menu', statusCode: 301 },
+      { source: '/menus', destination: '/menu', statusCode: 301 },
     ];
   },
 
