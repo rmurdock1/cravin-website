@@ -58,6 +58,16 @@ export interface EmailProposal {
   /** The total Cravin quoted in this email, in dollars, when it states one. */
   quote_amount: number | null;
   note: string | null;
+  /** Attachments that are an invoice, quote, receipt or order form for this
+   *  customer. Saved to the customer's Invoices (lib/catering-email-documents.ts).
+   *  Missing on proposals made before this was added. */
+  documents?: EmailDocument[];
+}
+
+export const EMAIL_DOC_KINDS = ['invoice', 'order_form', 'receipt'] as const;
+export interface EmailDocument {
+  file_name: string;
+  kind: (typeof EMAIL_DOC_KINDS)[number];
 }
 
 const nullableString = (description: string) => ({ type: ['string', 'null'], description });
@@ -119,8 +129,22 @@ export const PROPOSAL_SCHEMA = {
       description: 'If Cravin states a total price for the order in this email, that total in US dollars (with tax if stated). Otherwise null.',
     },
     note: optionalText('Anything else staff should know for the order (menu choices, dietary needs, delivery address, payment), short'),
+    documents: {
+      type: 'array',
+      description:
+        'Attachments of this email that are an invoice or quote ("invoice"), a filled-in catering order form ("order_form") or a payment receipt ("receipt") for this customer\'s catering. File names exactly as listed under Attachments. Empty when there are none; never logos, menus, flyers or photos of food.',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          file_name: { type: 'string' },
+          kind: { type: 'string', enum: [...EMAIL_DOC_KINDS] },
+        },
+        required: ['file_name', 'kind'],
+      },
+    },
   },
-  required: ['about_catering', 'kind', 'summary', 'customer', 'lead_ref', 'match_confidence', 'match_reason', 'changes', 'stage', 'stage_reason', 'quote_amount', 'note'],
+  required: ['documents', 'about_catering', 'kind', 'summary', 'customer', 'lead_ref', 'match_confidence', 'match_reason', 'changes', 'stage', 'stage_reason', 'quote_amount', 'note'],
 };
 
 const text = (v: unknown, max: number) => {
@@ -174,7 +198,20 @@ export function cleanProposal(raw: Record<string, unknown>, offeredRefs: Set<str
     stage_reason: stage ? text(raw.stage_reason, 200) : null,
     quote_amount: quote,
     note: text(raw.note, 1000),
+    documents: cleanDocuments(raw.documents),
   };
+}
+
+/** Claude's document list, checked: known kinds, one entry per file, at most 5. */
+export function cleanDocuments(raw: unknown): EmailDocument[] {
+  if (!Array.isArray(raw)) return [];
+  const out: EmailDocument[] = [];
+  for (const d of raw as Record<string, unknown>[]) {
+    const name = typeof d?.file_name === 'string' ? d.file_name.trim().slice(0, 200) : '';
+    const kind = EMAIL_DOC_KINDS.find((k) => k === d?.kind);
+    if (name && kind && !out.some((o) => o.file_name === name)) out.push({ file_name: name, kind });
+  }
+  return out.slice(0, 5);
 }
 
 /** The changes that differ from what the order already has. */

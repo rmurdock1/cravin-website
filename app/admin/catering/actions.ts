@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { saveEmailDocuments } from '@/lib/catering-email-documents';
 import { redirect } from 'next/navigation';
 import { requireCateringStaff, requireOwner } from '@/lib/admin-auth';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -41,7 +42,10 @@ const str = (fd: FormData, key: string, max: number) => {
 };
 
 function refresh(leadId?: string) {
-  revalidatePath('/admin/catering');
+  // The whole catering section: an order also shows on its customer's profile,
+  // the calendar and the inbox, so refreshing only the order page left the
+  // customer profile showing the old stage.
+  revalidatePath('/admin/catering', 'layout');
   revalidatePath('/admin');
   if (leadId) revalidatePath(`/admin/catering/${leadId}`);
 }
@@ -706,6 +710,16 @@ export async function applyEmail(_prev: ActionState, fd: FormData): Promise<Acti
       reviewed_at: new Date().toISOString(),
     })
     .eq('id', email.id);
+  // Invoices Claude found that weren't saved at intake (the customer was new then).
+  let docNote = '';
+  if (customerId && proposal?.documents?.length) {
+    try {
+      await saveEmailDocuments(admin, email, proposal.documents, customerId, leadId);
+    } catch (e) {
+      docNote = ' The attached invoice could not be saved; add it from the customer page.';
+      console.error('apply email: saving attachments failed', email.id, e instanceof Error ? e.message : e);
+    }
+  }
   await logCateringAudit(ctx.user, 'catering_email_apply', 'catering_email', email.id, {
     lead_id: leadId,
     new_order: target === 'new',
@@ -714,7 +728,7 @@ export async function applyEmail(_prev: ActionState, fd: FormData): Promise<Acti
   });
   await syncLeadsToCalendar([leadId]);
   refreshInbox(leadId);
-  return { ok: true, message: target === 'new' ? 'Added as a new order.' : 'Applied to the order.' };
+  return { ok: true, message: (target === 'new' ? 'Added as a new order.' : 'Applied to the order.') + docNote };
 }
 
 /** Dismiss (not needed), move a skipped email back to review, or read a failed one again. */
