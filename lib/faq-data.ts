@@ -1,4 +1,4 @@
-import { cateringServiceAreas, CATERING_MIN_NOTICE_BUSINESS_DAYS, formatDollars } from '@/lib/catering-policy';
+import { cateringServiceAreas, noticeText, formatDollars } from '@/lib/catering-policy';
 
 const [westchester, nyc] = cateringServiceAreas;
 
@@ -26,7 +26,7 @@ export const cateringFaqs: FaqItem[] = [
   {
     question: 'How far in advance should I book catering?',
     answer:
-      `We need at least ${CATERING_MIN_NOTICE_BUSINESS_DAYS} business day of notice for any catering order. For large events (100+ guests), weddings or holidays, booking a week or more ahead is best so we can lock in your menu and headcount.`,
+      `We need at least ${noticeText()} of notice for any catering order. For large events (100+ guests), weddings or holidays, booking a week or more ahead is best so we can lock in your menu and headcount.`,
   },
   {
     question: 'What types of events do you cater?',

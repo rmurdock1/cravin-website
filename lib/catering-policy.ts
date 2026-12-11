@@ -4,7 +4,10 @@
 // Delivery minimum: $300 for both Westchester and NYC, confirmed by the
 // catering manager on 2026-12-11. Pickup has no minimum. Change the numbers here.
 
-export const CATERING_MIN_NOTICE_BUSINESS_DAYS = 1;
+export const CATERING_MIN_NOTICE_BUSINESS_DAYS = 2;
+
+/** "1 business day" / "2 business days" */
+export const noticeText = (n = CATERING_MIN_NOTICE_BUSINESS_DAYS) => `${n} business day${n === 1 ? '' : 's'}`;
 
 export interface CateringServiceArea {
   id: 'westchester' | 'nyc';

@@ -815,7 +815,7 @@ revisits and direct visits load the page without a fresh submission.
 
 # 2026-12-11 — Catering details published (growth content)
 Added the catering facts the analytics reviews had been waiting on since August
-(`lib/catering-policy.ts`, catering FAQs, catering JSON-LD): pan sizes, at least 1
+(`lib/catering-policy.ts`, catering FAQs, catering JSON-LD): pan sizes, at least 2
 business day notice, service area Westchester + NYC, $300 delivery minimum in both
 (confirmed by the catering manager), no pickup minimum. `/catering` was reorganised:
 a one-line quick-facts strip above the menu, and a single "Catering Details" section

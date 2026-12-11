@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react';
 import {
-  CATERING_MIN_NOTICE_BUSINESS_DAYS,
   DELIVERY_MINIMUM,
   PAN_SIZES,
   cateringServiceAreas,
   formatDollars,
+  noticeText,
 } from '@/lib/catering-policy';
 
 // All catering terms live in lib/catering-policy.ts and show in two places:
@@ -24,7 +24,7 @@ export function CateringQuickFacts() {
       <ul>
         <li><strong>Half pan</strong> feeds {PAN_SIZES.half.feeds}</li>
         <li><strong>Full pan</strong> feeds {PAN_SIZES.full.feeds}</li>
-        <li><strong>{CATERING_MIN_NOTICE_BUSINESS_DAYS} business day</strong> notice</li>
+        <li><strong>{noticeText()}</strong> notice</li>
         <li><strong>{minimumText()}</strong></li>
       </ul>
       <a href="#catering-details" className="catering-quickfacts-link">
@@ -47,7 +47,7 @@ export function CateringDetails({ faq }: { faq: ReactNode }) {
     },
     {
       label: 'Notice',
-      body: `At least ${CATERING_MIN_NOTICE_BUSINESS_DAYS} business day. For 100+ guests or holidays, a week ahead is best.`,
+      body: `At least ${noticeText()}. For 100+ guests or holidays, a week ahead is best.`,
     },
     {
       label: 'Delivery',

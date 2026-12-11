@@ -813,19 +813,24 @@
    ============================== */
 .catering-details { padding: 80px 0; background: var(--bg-elevated); }
 .catering-details .section-header { text-align: center; margin-bottom: 36px; }
-.catering-details-grid { display: grid; grid-template-columns: minmax(260px, 1fr) 2fr; gap: 32px; align-items: start; max-width: 1080px; margin: 0 auto; }
-.catering-facts { margin: 0; display: grid; gap: 10px; position: sticky; top: 140px; }
+.catering-details-grid { max-width: 1080px; margin: 0 auto; }
+/* Facts in a row above the FAQ (no sticky column). */
+.catering-facts { margin: 0 0 40px; display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
 .catering-fact { background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
 .catering-fact dt { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--warm-text); margin-bottom: 4px; }
 .catering-fact dd { margin: 0; font-size: 14px; line-height: 1.55; color: var(--text-muted); }
 .faq-bare-heading { font-size: 22px; margin-bottom: 14px; }
+.catering-details-faq { max-width: 820px; margin: 0 auto; }
 .catering-details-faq .faq-list { margin-top: 0; }
+@media (max-width: 1024px) {
+  .catering-facts { grid-template-columns: repeat(3, 1fr); }
+}
 @media (max-width: 900px) {
   .catering-details { padding: 56px 0; }
-  .catering-details-grid { grid-template-columns: 1fr; gap: 28px; }
-  .catering-facts { position: static; grid-template-columns: 1fr 1fr; }
+  .catering-facts { grid-template-columns: 1fr 1fr; margin-bottom: 32px; }
   .catering-fact:last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
 @media (max-width: 480px) {
   .catering-facts { grid-template-columns: 1fr; }
 }
+

@@ -9,7 +9,7 @@ import { cateringFaqs } from '@/lib/faq-data';
 export const metadata: Metadata = {
   title: 'Catering',
   description:
-    'Cravin Jamaican Cuisine catering for events of 10 to 500 guests. Jerk chicken, oxtail, curry goat, rice & peas, and more. Corporate events, weddings, birthdays. Serving Westchester County and New York City, with just one business day of notice.',
+    "Cravin Jamaican Cuisine catering for events of 10 to 500 guests. Jerk chicken, oxtail, curry goat, rice & peas, and more. Corporate events, weddings, birthdays. Serving Westchester County and New York City, with two business days' notice.",
   alternates: { canonical: '/catering' },
   openGraph: pageOpenGraph({
     title: 'Jamaican Catering in Westchester | Cravin Jamaican Cuisine',
