@@ -74,6 +74,7 @@ const KIND_LABEL: Record<EmailDocument['kind'], string> = {
   invoice: 'Invoice',
   order_form: 'Order form',
   receipt: 'Receipt',
+  other: 'Tax-exempt form',
 };
 
 export interface EmailForDocs {
