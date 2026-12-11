@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { DM_Sans, DM_Serif_Display } from 'next/font/google';
+import { baseOpenGraph, OG_IMAGE } from '@/lib/seo';
 import { ThemeProvider } from '@/lib/theme-context';
 import { SkipLink } from '@/components/layout/SkipLink';
 import { StickyOrderButton } from '@/components/layout/StickyOrderButton';
@@ -46,20 +47,11 @@ export const metadata: Metadata = {
     ],
   },
   manifest: '/site.webmanifest',
-  openGraph: {
-    type: 'website',
-    locale: 'en_US',
-    siteName: 'Cravin Jamaican Cuisine',
-    images: [{
-      url: '/img/food-spread.jpeg',
-      width: 2500,
-      height: 2000,
-      alt: 'Authentic Jamaican food spread featuring jerk chicken, rice and peas, and plantain',
-    }],
-  },
+  openGraph: baseOpenGraph,
   twitter: {
     card: 'summary_large_image',
     site: '@cravinjc',
+    images: [OG_IMAGE.url],
   },
 };
 

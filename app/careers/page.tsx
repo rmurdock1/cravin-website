@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { pageOpenGraph } from '@/lib/seo';
 import { CareersPageClient } from '@/components/careers/CareersPageClient';
 import { getActiveJobListings } from '@/lib/job-postings';
 
@@ -7,7 +8,7 @@ export const metadata: Metadata = {
   description:
     'Join the Cravin Jamaican Cuisine team. We\'re hiring line cooks, cashiers, catering assistants, and delivery drivers across our Westchester County locations.',
   alternates: { canonical: '/careers' },
-  openGraph: { url: '/careers' },
+  openGraph: pageOpenGraph({ url: '/careers' }),
 };
 
 // Always reflect the current postings (avoids stale build-cache / ISR snapshots

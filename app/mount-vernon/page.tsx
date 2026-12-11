@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { pageOpenGraph } from '@/lib/seo';
 import { locations } from '@/lib/site-data';
 import { getLocationJsonLd } from '@/lib/json-ld';
 import { LocationPageContent } from '@/components/locations/LocationPageContent';
@@ -10,7 +11,7 @@ export const metadata: Metadata = {
   description:
     'Cravin Jamaican Cuisine on Gramatan Ave in Mount Vernon — jerk chicken, oxtail, curry goat, and fried plantain for takeout, Uber Eats delivery, and catering. Open six days a week.',
   alternates: { canonical: '/mount-vernon' },
-  openGraph: { url: '/mount-vernon' },
+  openGraph: pageOpenGraph({ url: '/mount-vernon' }),
 };
 
 export default function MountVernonPage() {

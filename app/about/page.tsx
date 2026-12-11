@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { pageOpenGraph } from '@/lib/seo';
 import Script from 'next/script';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -9,11 +10,11 @@ export const metadata: Metadata = {
   title: 'Our Story',
   description: "Learn about Cravin Jamaican Cuisine. Peter Murdock's journey from Ossining to three Westchester County locations since 2015. Community, catering, and authentic Jamaican flavor.",
   alternates: { canonical: '/about' },
-  openGraph: {
+  openGraph: pageOpenGraph({
     title: 'Our Story | Cravin Jamaican Cuisine',
     description: "Peter Murdock's journey from one Ossining kitchen to three Westchester County restaurants since 2015 — rooted in community and authentic Jamaican flavor.",
     url: '/about',
-  },
+  }),
 };
 
 export default function AboutPage() {
