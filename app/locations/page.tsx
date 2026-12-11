@@ -103,6 +103,11 @@ export default function LocationsPage() {
                   <a href={loc.googleMapsUrl} className="btn btn-outline-green" target="_blank" rel="noopener noreferrer" aria-label={`Get directions to ${loc.shortName}`}>
                     Get Directions
                   </a>
+                  {/* Prefilled-town catering link, same button as the town
+                      pages (analytics report 2026-11, Objective 1). */}
+                  <Link href={`/catering?location=${encodeURIComponent(loc.shortName)}`} className="btn btn-outline-warm" aria-label={`Get a catering quote from Cravin ${loc.shortName}`}>
+                    Catering Quote
+                  </Link>
                 </div>
                 <p style={{ marginTop: 12 }}>
                   <Link href={`/${loc.id}`}>More about our {loc.shortName} location &rarr;</Link>

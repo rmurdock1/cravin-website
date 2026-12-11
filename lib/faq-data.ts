@@ -79,3 +79,14 @@ export const visitFaqs: FaqItem[] = [
       'Our locations are primarily counter-service and walk-in, so no reservation is needed. For group events and large orders, contact us about catering or a custom order.',
   },
 ];
+
+// Shown on the homepage. A short mix of visit and catering questions, pulled
+// from the lists above so the answers stay in one place.
+export const homeFaqs: FaqItem[] = [
+  visitFaqs[0], // Where are you located?
+  visitFaqs[1], // Open on Sundays? (hours)
+  visitFaqs[2], // Delivery or takeout?
+  visitFaqs[3], // What is on the menu?
+  cateringFaqs[0], // How many guests can you cater?
+  cateringFaqs[5], // What areas do you serve?
+];
