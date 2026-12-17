@@ -152,6 +152,12 @@ test('settings: alert recipients per location, and emails stay off unless switch
   assert.deepEqual(parseSettings(null).alertRecipients, { default: ['catering@cravinjc.com'] });
 });
 
+test('settings: reminders stay paused unless switched on', () => {
+  assert.equal(parseSettings(null).remindersEnabled, false);
+  assert.equal(parseSettings([{ key: 'reminders_enabled', value: 'true' }]).remindersEnabled, false);
+  assert.equal(parseSettings([{ key: 'reminders_enabled', value: true }]).remindersEnabled, true);
+});
+
 test('customer emails carry the Cravin header and every location in the footer', () => {
   const e = buildAutoReply(lead({ location: null }), customer, 'standard', new Date('2026-12-01T15:00:00Z'), []);
   assert.match(e.html, /img src="https:\/\/www\.cravinjc\.com\/img\/logo-nav\.png"/);

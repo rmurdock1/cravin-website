@@ -112,6 +112,9 @@ export interface CateringSettings {
   emailsEnabled: boolean;
   /** { default: [...], <location slug>: [...] }. A location's own list replaces the default. */
   alertRecipients: Record<string, string[]>;
+  /** "Still needs a reply" reminders (migration 0019). Off unless the setting is
+   *  a real JSON true, so they stay paused until an owner turns them back on. */
+  remindersEnabled: boolean;
   /** Extra people who get the "still needs a reply" reminders. */
   reminderRecipients: string[];
   /** Google "write a review" link per location slug (used in Phase 4). */
@@ -125,6 +128,7 @@ export const DEFAULT_SETTINGS: CateringSettings = {
   responseSlaBusinessHours: 4,
   emailsEnabled: false,
   alertRecipients: { default: ['catering@cravinjc.com'] },
+  remindersEnabled: false,
   reminderRecipients: [],
   reviewLinks: {},
   replyFromName: 'Cravin Jamaican Cuisine Catering',
@@ -170,6 +174,7 @@ export function parseSettings(rows: { key: string; value: unknown }[] | null): C
     responseSlaBusinessHours: num('response_sla_business_hours', DEFAULT_SETTINGS.responseSlaBusinessHours),
     emailsEnabled: raw('emails_enabled') === true,
     alertRecipients,
+    remindersEnabled: raw('reminders_enabled') === true,
     reminderRecipients: emailList(raw('reminder_recipients')),
     reviewLinks,
     replyFromName: text('reply_from_name', DEFAULT_SETTINGS.replyFromName),

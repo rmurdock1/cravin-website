@@ -67,6 +67,7 @@ export async function saveSettings(_prev: ActionState, fd: FormData): Promise<Ac
 
   const values: Record<string, unknown> = {
     emails_enabled: fd.get('emails_enabled') === 'on',
+    reminders_enabled: fd.get('reminders_enabled') === 'on',
     response_sla_business_hours: sla,
     min_lead_business_days: minDays,
     alert_recipients: alertRecipients,
@@ -83,7 +84,12 @@ export async function saveSettings(_prev: ActionState, fd: FormData): Promise<Ac
       .eq('key', key)
       .select('key');
     if (error) return { ok: false, message: error.message };
-    if (!data?.length) return { ok: false, message: `Setting "${key}" is missing. Apply migration 0011 in Supabase first.` };
+    if (!data?.length) {
+      // Before migration 0019 there is no reminders row: reminders simply stay paused.
+      if (key === 'reminders_enabled' && value === false) continue;
+      const migration = key === 'reminders_enabled' ? '0019' : '0011';
+      return { ok: false, message: `Setting "${key}" is missing. Apply migration ${migration} in Supabase first.` };
+    }
   }
   await logCateringAudit(ctx.user, 'catering_settings_update', 'catering_settings', 'catering', values);
   refresh();

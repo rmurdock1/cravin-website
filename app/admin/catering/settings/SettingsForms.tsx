@@ -48,8 +48,18 @@ export function SettingsForm({ settings, mailReady }: { settings: CateringSettin
           <input name="min_lead_business_days" type="number" min={1} max={14} defaultValue={settings.minLeadBusinessDays} required />
         </label>
       </div>
+      <label className="catering-switch">
+        <input type="checkbox" name="reminders_enabled" defaultChecked={settings.remindersEnabled} />
+        <span>
+          <strong>Send unanswered-lead reminders</strong>
+          <span className="admin-hint">
+            Emails staff when a lead is still New after the reply time. Paused while the catering manager is not yet using the
+            platform. Leads are still marked Needs reply either way.
+          </span>
+        </span>
+      </label>
       <p className="admin-hint">
-        A lead still New after the reply time is marked Needs reply, and staff get a reminder (and a second one at twice the time).
+        A lead still New after the reply time is marked Needs reply, and (if reminders are on) staff get a reminder (and a second one at twice the time).
         Events sooner than the minimum notice get the short notice reply. Closed days never count.
       </p>
 
