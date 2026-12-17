@@ -73,6 +73,7 @@ Drop `--dry-run` to write. It is safe to re-run. With the keys in `.env.local`:
 - `netlify/functions/catering-cron.mts` runs every 30 minutes on the production
   deploy and calls `/api/catering/cron`: retries failed emails (3 tries),
   sends reminders for leads still New at 1x and 2x the reply time while the
-  store is open, and at 8 am checks Netlify Forms against the database (only if
+  store is open (only while **Send unanswered-lead reminders** is on, setting
+  `reminders_enabled`, migration 0019; paused since Dec 2026), and at 8 am checks Netlify Forms against the database (only if
   `NETLIFY_AUTH_TOKEN` is set in Netlify).
 

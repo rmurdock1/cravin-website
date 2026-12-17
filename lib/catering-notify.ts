@@ -125,7 +125,8 @@ interface EventRow {
 /** The half-hourly job (see netlify/functions/catering-cron.mts):
  *  1. retries automatic replies and alerts that failed (3 tries in all),
  *  2. reminds staff about leads still New past the response limit (once at the
- *     limit, once at twice the limit), only while that store is open,
+ *     limit, once at twice the limit), only while that store is open and only
+ *     while the reminders setting is on (paused Dec 2026),
  *  3. once a day, compares Netlify Forms with the database. */
 export async function runCateringCron(db: Db, now = new Date()): Promise<Record<string, number>> {
   const { settings, closures } = await loadRules(db);
@@ -171,6 +172,7 @@ export async function runCateringCron(db: Db, now = new Date()): Promise<Record<
 
       // 2. Reminders, for leads that arrived with an alert (not imported or
       //    hand-entered ones), while the store is open.
+      if (!settings.remindersEnabled) continue;
       if (lead.stage !== 'new') continue;
       if (count(lead.id, 'new_lead', 'sent') === 0) continue;
       if (closedNow(lead.location, now, closures)) continue;
